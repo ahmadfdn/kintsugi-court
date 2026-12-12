@@ -1,0 +1,105 @@
+// Single source of truth for expedition state, deck mutations, and verified scoring.
+
+import { createCardInstance, STARTER_DECK_IDS } from '../data/cards.js';
+import { RELIC_CATALOG } from '../data/relics.js';
+import { generateExpeditionMap, TOTAL_FLOORS } from '../map/generator.js';
+import { createSeededRng } from './rng.js';
+
+export function createRunState(seed = 42) {
+  const rng = createSeededRng(seed);
+  let uidSeq = 1;
+  const nextUid = () => `c-${uidSeq++}`;
+
+  const deck = STARTER_DECK_IDS.map((cardId) => createCardInstance(cardId, nextUid(), false));
+  const map = generateExpeditionMap(rng);
+
+  return {
+    seed,
+    rng,
+    nextUid,
+    screen: 'title',
+    hp: 72,
+    maxHp: 72,
+    gold: 90,
+    floor: 0,
+    totalFloors: TOTAL_FLOORS,
+    deck,
+    relics: ['kiln-seal'],
+    map,
+    combat: null,
+    reward: null,
+    market: null,
+    activeEvent: null,
+    lastNodeType: null,
+    stats: {
+      enemiesDefeated: 0,
+      elitesSlain: 0,
+      bossesSlain: 0,
+      cardsPlayed: 0,
+      shattersTriggered: 0,
+      totalDamageDealt: 0,
+      totalBlockGained: 0,
+      goldEarned: 90,
+      turnsTaken: 0,
+      victorious: false,
+    },
+  };
+}
+
+export function addCardToDeck(runState, cardId, upgraded = false) {
+  const card = createCardInstance(cardId, runState.nextUid(), upgraded);
+  runState.deck.push(card);
+  return card;
+}
+
+export function removeCardFromDeck(runState, uid) {
+  const idx = runState.deck.findIndex((c) => c.uid === uid);
+  if (idx === -1) return false;
+  runState.deck.splice(idx, 1);
+  return true;
+}
+
+export function upgradeCardInDeck(runState, uid) {
+  const card = runState.deck.find((c) => c.uid === uid);
+  if (!card || card.upgraded) return false;
+  card.upgraded = true;
+  return true;
+}
+
+export function grantRelic(runState, relicId) {
+  if (!RELIC_CATALOG[relicId] || runState.relics.includes(relicId)) return false;
+  runState.relics.push(relicId);
+  if (relicId === 'velvet-cushion') {
+    runState.maxHp += 7;
+    runState.hp = Math.min(runState.maxHp, runState.hp + 7);
+  }
+  return true;
+}
+
+export function healPlayer(runState, amount) {
+  const before = runState.hp;
+  runState.hp = Math.min(runState.maxHp, runState.hp + Math.max(0, amount));
+  return runState.hp - before;
+}
+
+export function gainGold(runState, amount) {
+  const clean = Math.max(0, Math.round(amount));
+  runState.gold += clean;
+  runState.stats.goldEarned += clean;
+  return clean;
+}
+
+export function computeRunScore(runState) {
+  const s = runState.stats;
+  const upgradedCount = runState.deck.filter((c) => c.upgraded).length;
+  return (
+    runState.floor * 35 +
+    s.enemiesDefeated * 25 +
+    s.elitesSlain * 60 +
+    s.bossesSlain * 240 +
+    s.shattersTriggered * 18 +
+    upgradedCount * 15 +
+    runState.relics.length * 30 +
+    (s.victorious ? 200 + runState.hp * 2 : 0)
+  );
+}
