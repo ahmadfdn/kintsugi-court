@@ -1,4 +1,4 @@
-// Deterministic seeded screenshot staging running the real engine through 3 Acts (15 floors).
+// Deterministic seeded screenshot staging running the v4 engine through 3 Acts (15 floors).
 
 import { endPlayerTurn, playCard, startCombat, triggerKilnSurge } from './combat/resolver.js';
 import { createCardInstance, getRewardPoolIds } from './data/cards.js';
@@ -6,24 +6,21 @@ import { createEnemyInstance, selectNextIntent } from './data/enemies.js';
 import { getRandomPotionId } from './data/potions.js';
 import { getObtainableRelicIds } from './data/relics.js';
 import { pickOne, shuffleInPlace } from './engine/rng.js';
-import { addCardToDeck, addPotion, createRunState, gainGold, grantRelic, upgradeCardInDeck } from './engine/state.js';
+import { addCardToDeck, addPotion, createRunState, gainGold, grantRelic, inlayCardInDeck, upgradeCardInDeck } from './engine/state.js';
 import { advanceToNode, getReachableNodeIds, pickEncounterForRoom } from './map/generator.js';
 
 const ci = createCardInstance;
 
 export function buildRewardOffer(runState, isElite) {
-  const rng = runState.rng;
-  const goldBase = isElite ? 44 : 26;
+  const rng = runState.rng, goldBase = isElite ? 44 : 26;
   const gold = goldBase + (runState.relics.includes('gilded-abacus') ? Math.round(goldBase * 0.2) : 0);
   gainGold(runState, gold);
-
   const commons = getRewardPoolIds('common'), uncommons = getRewardPoolIds('uncommon'), rares = getRewardPoolIds('rare');
   const chosenIds = [], poolOrder = isElite ? [uncommons, rares, uncommons] : [commons, uncommons, commons];
   for (const pool of poolOrder) {
     const candidates = pool.filter((id) => !chosenIds.includes(id));
     chosenIds.push(pickOne(rng, candidates.length > 0 ? candidates : pool));
   }
-
   let relicId = null;
   if (isElite) {
     const avail = getObtainableRelicIds(runState.relics);
@@ -31,13 +28,9 @@ export function buildRewardOffer(runState, isElite) {
   }
   let potionId = null;
   if ((isElite || rng() < 0.35) && runState.potions.some((p) => p === null)) {
-    potionId = getRandomPotionId(rng);
-    addPotion(runState, potionId);
+    potionId = getRandomPotionId(rng); addPotion(runState, potionId);
   }
-  return {
-    gold, relicId, potionId, picked: false,
-    cards: chosenIds.map((id, i) => ci(id, `reward-${runState.floor}-${i}`, isElite && i === 1)),
-  };
+  return { gold, relicId, potionId, picked: false, cards: chosenIds.map((id, i) => ci(id, `reward-${runState.floor}-${i}`, isElite && i === 1)) };
 }
 
 function autoPlayCombat(runState) {
@@ -53,10 +46,7 @@ function autoPlayCombat(runState) {
     }
     if (!combat.outcome) {
       endPlayerTurn(combat, runState);
-      if (combat.outcome === 'defeat' && runState.screen !== 'victory') {
-        runState.hp = Math.round(runState.maxHp * 0.55);
-        combat.outcome = null;
-      }
+      if (combat.outcome === 'defeat' && runState.screen !== 'victory') { runState.hp = Math.round(runState.maxHp * 0.55); combat.outcome = null; }
     }
   }
 }
@@ -92,6 +82,10 @@ export function stageShotScene(shotName, seed = 42, stageRenderer = null) {
   addCardToDeck(runState, midPicks[6], true);
   addCardToDeck(runState, midPicks[7], false);
   upgradeCardInDeck(runState, runState.deck[0].uid);
+  const findCard = (id) => runState.deck.find((c) => c.id === id);
+  if (findCard('kiln-hammer')) inlayCardInDeck(runState, findCard('kiln-hammer').uid, 'fracture');
+  if (findCard('gold-vein-lash')) inlayCardInDeck(runState, findCard('gold-vein-lash').uid, 'sun');
+  if (findCard('celadon-stroke')) inlayCardInDeck(runState, findCard('celadon-stroke').uid, 'flow');
 
   const f7Node = advanceToNode(runState.map, getReachableNodeIds(runState.map)[0]);
   runState.floor = f7Node.floor;
@@ -114,10 +108,13 @@ export function stageShotScene(shotName, seed = 42, stageRenderer = null) {
     ];
     for (const enemy of combat.enemies) selectNextIntent(enemy, 1, runState.ascension);
     combat.enemies[0].crack = 3; combat.enemies[1].crack = 2; combat.enemies[2].crack = 2;
+    combat.enemies[0].intent = { ...combat.enemies[0].intent, origDamage: 12, origHits: 1, effectiveDamage: 6, severed: true };
+    combat.slots = ['gilded', 'gilded', 'cracked', 'raw', 'raw'];
     combat.playerGild = 8; combat.playerBlock = 10; combat.playerTemper = 2;
     combat.energy = 2; combat.surge = 75; combat.cardsPlayedThisTurn = 2; combat.attacksPlayedInBattle = 3;
+    runState.stats.intentsSevered = Math.max(4, runState.stats.intentsSevered || 0);
     partitionShowcasePiles(runState, combat,
-      [ci('kiln-hammer', 'sh-1', true), ci('gold-vein-lash', 'sh-2', false), ci('molten-aegis', 'sh-3', false), ci('kiln-stance', 'sh-4', false), ci('celadon-stroke', 'sh-5', true)],
+      [ci('kiln-hammer', 'sh-1', true, 'fracture'), ci('gold-vein-lash', 'sh-2', false, 'sun'), ci('molten-aegis', 'sh-3', false), ci('kiln-stance', 'sh-4', false), ci('celadon-stroke', 'sh-5', true, 'flow')],
       [ci('brush-strike', 'sh-d1', true), ci('hairline-split', 'sh-d2', false), ci('lacquer-ward', 'sh-d3', false), ci('gold-dusting', 'sh-d4', false)],
       [ci('ember-polish', 'sh-ex1', false)]
     );
@@ -139,8 +136,9 @@ export function stageShotScene(shotName, seed = 42, stageRenderer = null) {
       gainGold(runState, 26);
     }
   }
-  addCardToDeck(runState, 'sovereign-phoenix', true);
+  addCardToDeck(runState, 'sovereign-phoenix', true, 'flow');
   addCardToDeck(runState, 'imperial-sever', true);
+  if (findCard('seam-burst')) inlayCardInDeck(runState, findCard('seam-burst').uid, 'fracture');
   runState.hp = Math.min(runState.maxHp, 58);
 
   if (shotName === 'boss') {
@@ -148,12 +146,13 @@ export function stageShotScene(shotName, seed = 42, stageRenderer = null) {
     bossCombat.enemies[0].hp = 82; bossCombat.enemies[0].phase = 2; bossCombat.enemies[0].crack = 4;
     bossCombat.turn = 4;
     selectNextIntent(bossCombat.enemies[0], 4, runState.ascension);
+    bossCombat.slots = ['cracked', 'gilded', 'gilded', 'gilded', 'raw'];
     bossCombat.playerGild = 12; bossCombat.playerBlock = 16; bossCombat.playerTemper = 3;
     bossCombat.energy = 3; bossCombat.maxEnergy = 3; bossCombat.surge = 100;
     bossCombat.cardsPlayedThisTurn = 2; bossCombat.attacksPlayedInBattle = 2;
     partitionShowcasePiles(runState, bossCombat,
-      [ci('imperial-seal', 'bs-1', false), ci('imperial-sever', 'bs-2', true), ci('thousand-seams', 'bs-3', false), ci('golden-brazier', 'bs-4', false), ci('kintsugi-rebuke', 'bs-5', true)],
-      [ci('faultline-cut', 'bs-d1', true), ci('molten-aegis', 'bs-d2', false), ci('brush-strike', 'bs-d3', true), ci('seam-burst', 'bs-d4', false)],
+      [ci('imperial-seal', 'bs-1', false), ci('imperial-sever', 'bs-2', true, 'sun'), ci('thousand-seams', 'bs-3', false, 'fracture'), ci('golden-brazier', 'bs-4', false, 'flow'), ci('kintsugi-rebuke', 'bs-5', true)],
+      [ci('faultline-cut', 'bs-d1', true), ci('molten-aegis', 'bs-d2', false), ci('brush-strike', 'bs-d3', true), ci('seam-burst', 'bs-d4', false, 'fracture')],
       [ci('kiln-stance', 'bs-ex1', false), ci('ember-polish', 'bs-ex2', true)]
     );
     runState.screen = 'combat';
@@ -171,6 +170,7 @@ export function stageShotScene(shotName, seed = 42, stageRenderer = null) {
     runState.stats.enemiesDefeated += 1; runState.stats.bossesSlain += 1; runState.stats.victorious = true;
   }
   runState.stats.shattersTriggered = Math.max(4, runState.stats.shattersTriggered);
+  runState.stats.intentsSevered = Math.max(7, runState.stats.intentsSevered || 0);
   runState.stats.surgesTriggered = Math.max(2, runState.stats.surgesTriggered || 0);
   runState.screen = 'victory';
   return { runState, selectedCardIndex: -1 };

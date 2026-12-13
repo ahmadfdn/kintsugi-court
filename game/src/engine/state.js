@@ -1,6 +1,6 @@
 // Single source of truth for expedition state, 3 heroes, Ascension 0-5, relics, potions, and score.
 
-import { createCardInstance } from '../data/cards.js';
+import { createCardInstance, SEAL_CATALOG } from '../data/cards.js';
 import { getHeroById } from '../data/heroes.js';
 import { POTION_CATALOG } from '../data/potions.js';
 import { RELIC_CATALOG } from '../data/relics.js';
@@ -46,6 +46,8 @@ export function createRunState(seed = 42, heroId = 'mender', ascension = 0) {
       bossesSlain: 0,
       cardsPlayed: 0,
       shattersTriggered: 0,
+      intentsSevered: 0,
+      seamsGilded: 0,
       surgesTriggered: 0,
       potionsUsed: 0,
       totalDamageDealt: 0,
@@ -66,8 +68,8 @@ export function hydrateRunState(snapshot) {
   };
 }
 
-export function addCardToDeck(runState, cardId, upgraded = false) {
-  const card = createCardInstance(cardId, runState.nextUid(), upgraded);
+export function addCardToDeck(runState, cardId, upgraded = false, seal = null) {
+  const card = createCardInstance(cardId, runState.nextUid(), upgraded, seal);
   runState.deck.push(card);
   return card;
 }
@@ -83,6 +85,13 @@ export function upgradeCardInDeck(runState, uid) {
   const card = runState.deck.find((c) => c.uid === uid);
   if (!card || card.upgraded) return false;
   card.upgraded = true;
+  return true;
+}
+
+export function inlayCardInDeck(runState, uid, sealId) {
+  const card = runState.deck.find((c) => c.uid === uid);
+  if (!card || card.seal || !SEAL_CATALOG[sealId]) return false;
+  card.seal = sealId;
   return true;
 }
 
@@ -120,14 +129,17 @@ export function gainGold(runState, amount) {
 export function computeRunScore(runState) {
   const s = runState.stats;
   const upgradedCount = runState.deck.filter((c) => c.upgraded).length;
+  const inlaidCount = runState.deck.filter((c) => c.seal).length;
   return (
     runState.floor * 35 +
     s.enemiesDefeated * 25 +
     s.elitesSlain * 60 +
     s.bossesSlain * 180 +
     s.shattersTriggered * 18 +
+    (s.intentsSevered || 0) * 16 +
     (s.surgesTriggered || 0) * 20 +
     upgradedCount * 15 +
+    inlaidCount * 20 +
     runState.relics.length * 30 +
     runState.ascension * (s.victorious ? 45 : 15) +
     (s.victorious ? 220 + runState.hp * 2 : 0)

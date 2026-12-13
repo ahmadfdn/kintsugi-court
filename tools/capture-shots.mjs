@@ -188,7 +188,7 @@ async function main() {
             issues.push('Viewport scroll overflow: ' + doc.scrollWidth + 'x' + doc.scrollHeight);
           }
           const plates = [...document.querySelectorAll('.actor-plate')];
-          const cards = [...document.querySelectorAll('.hand-fan .game-card')];
+          const cards = [...document.querySelectorAll('.hand-fan .game-card, .hand-fan .slot-pedestal')];
           for (const p of plates) {
             const pr = p.getBoundingClientRect();
             if (pr.width === 0) continue;
