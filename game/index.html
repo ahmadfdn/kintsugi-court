@@ -19,19 +19,22 @@
         </div>
         <div class="hud-stat hp-stat" id="hud-hp" title="Health Points">
           <span class="stat-icon">♥</span>
-          <span class="stat-value" id="hud-hp-text">72 / 72</span>
+          <span class="stat-value" id="hud-hp-text">76 / 76</span>
         </div>
         <div class="hud-stat gold-stat" id="hud-gold" title="Imperial Gold">
           <span class="stat-icon">◈</span>
-          <span class="stat-value" id="hud-gold-text">90</span>
+          <span class="stat-value" id="hud-gold-text">95</span>
         </div>
         <div class="hud-stat floor-stat" id="hud-floor" title="Kiln Floor">
           <span class="stat-icon">⛩</span>
-          <span class="stat-value" id="hud-floor-text">Floor 1 / 12</span>
+          <span class="stat-value" id="hud-floor-text">Floor 1 / 15</span>
         </div>
       </div>
 
-      <div class="hud-relics" id="hud-relics" aria-label="Collected Relics"></div>
+      <div class="hud-center-rack">
+        <div class="hud-potions" id="hud-potions" aria-label="Glaze Phials"></div>
+        <div class="hud-relics" id="hud-relics" aria-label="Collected Relics"></div>
+      </div>
 
       <div class="hud-actions">
         <button id="btn-deck" class="hud-btn" type="button" title="Inspect Deck [D]">Deck (<span id="hud-deck-count">10</span>)</button>
@@ -46,7 +49,7 @@
       <div class="title-plaque">
         <div class="title-seal">PORCELAIN &amp; MOLTEN GOLD</div>
         <h1 class="title-heading">KINTSUGI COURT</h1>
-        <p class="title-sub">Mend shattered armor with molten gold, stack 5 Crack to trigger golden Shatter bursts, and ascend 12 kiln chambers to dethrone The Unfired Sovereign.</p>
+        <p class="title-sub">Mend shattered armor with molten gold, stack 5 Crack to trigger golden Shatter bursts, brew Glaze Phials, and ascend 15 chambers across 3 Acts to dethrone The Unfired Sovereign.</p>
         <div class="title-controls">
           <button id="btn-start-run" class="btn-primary" type="button">Enter the Kiln</button>
           <div class="seed-tag" id="title-seed-tag">Expedition Seed #42</div>
@@ -58,10 +61,9 @@
     <section id="screen-combat" class="screen screen-combat hidden">
       <div id="combat-actors-layer" class="combat-actors-layer"></div>
 
-      <div id="combat-banner" class="combat-banner hidden"></div>
-
       <div class="combat-tray">
         <div class="tray-side tray-left">
+          <div class="flow-pill" id="flow-badge">FLOW 0 / 3</div>
           <div class="energy-orb" id="energy-orb" aria-label="Energy">
             <span class="energy-num" id="energy-text">3/3</span>
             <span class="energy-label">GLAZE</span>
@@ -80,6 +82,10 @@
             <span class="pile-title">Discard</span>
             <span class="pile-count" id="discard-count">0</span>
           </button>
+          <button id="btn-exhaust-pile" class="pile-badge pile-exhaust" type="button" title="View Exhaust Pile">
+            <span class="pile-title">Exhaust</span>
+            <span class="pile-count" id="exhaust-count">0</span>
+          </button>
         </div>
       </div>
     </section>
@@ -94,16 +100,17 @@
             <p class="panel-sub" id="map-subtitle">Choose a glowing chamber to advance.</p>
           </div>
           <div class="map-legend">
-            <span class="legend-item"><i class="dot dot-combat"></i>⚔ Skirmish</span>
-            <span class="legend-item"><i class="dot dot-elite"></i>☠ Elite</span>
-            <span class="legend-item"><i class="dot dot-rest"></i>🔥 Rest</span>
-            <span class="legend-item"><i class="dot dot-market"></i>⚖ Market</span>
-            <span class="legend-item"><i class="dot dot-curio"></i>✦ Curio</span>
-            <span class="legend-item"><i class="dot dot-boss"></i>👑 Boss</span>
+            <span class="legend-item">⚔ Skirmish</span>
+            <span class="legend-item">☠ Elite</span>
+            <span class="legend-item">🔥 Rest</span>
+            <span class="legend-item">⚖ Market</span>
+            <span class="legend-item">✦ Curio</span>
+            <span class="legend-item">👑 Boss</span>
           </div>
         </div>
+        <div class="map-acts-bar" id="map-acts-bar"></div>
         <div class="map-board" id="map-board">
-          <svg id="map-lines" class="map-lines" viewBox="0 0 1160 440" preserveAspectRatio="none"></svg>
+          <svg id="map-lines" class="map-lines" viewBox="0 0 1160 400" preserveAspectRatio="none"></svg>
           <div id="map-nodes" class="map-nodes"></div>
         </div>
       </div>
@@ -142,7 +149,7 @@
             <h2 class="panel-title">Artisan Porcelain Market</h2>
             <p class="panel-sub">Spend Imperial Gold on crafted cards, relics, or deck purging.</p>
           </div>
-          <div class="market-gold-pill" id="market-gold-pill">◈ 90 Gold</div>
+          <div class="market-gold-pill" id="market-gold-pill">◈ 95 Gold</div>
         </div>
         <div class="market-shelves" id="market-shelves"></div>
         <div class="panel-footer">

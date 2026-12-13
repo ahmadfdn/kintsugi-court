@@ -1,5 +1,5 @@
 // Serves game/ locally on 127.0.0.1:0, drives headless Chrome via CDP at 1280x720,
-// verifies zero console errors and zero external network requests, and writes 4 JPEG screenshots <= 256 KiB.
+// checks zero console/network errors and zero overlap, and writes 4 JPEG screenshots <= 256 KiB.
 
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -51,10 +51,7 @@ function startStaticServer() {
       }
       try {
         const st = statSync(target);
-        if (!st.isFile()) {
-          res.writeHead(404).end('Not Found');
-          return;
-        }
+        if (!st.isFile()) { res.writeHead(404).end('Not Found'); return; }
         res.writeHead(200, {
           'content-type': MIME[extname(target).toLowerCase()] ?? 'application/octet-stream',
           'content-length': st.size,
@@ -65,9 +62,7 @@ function startStaticServer() {
         res.writeHead(404).end('Not Found');
       }
     });
-    server.listen(0, '127.0.0.1', () => {
-      resolveServer({ server, port: server.address().port });
-    });
+    server.listen(0, '127.0.0.1', () => resolveServer({ server, port: server.address().port }));
   });
 }
 
@@ -106,9 +101,7 @@ function connectCdp(wsUrl) {
           if (!listeners.has(method)) listeners.set(method, []);
           listeners.get(method).push(fn);
         },
-        close() {
-          ws.close();
-        },
+        close() { ws.close(); },
       });
     });
     ws.addEventListener('message', (evt) => {
@@ -157,10 +150,7 @@ async function main() {
     await cdp.send('Runtime.enable');
     await cdp.send('Network.enable');
     await cdp.send('Emulation.setDeviceMetricsOverride', {
-      width: 1280,
-      height: 720,
-      deviceScaleFactor: 1,
-      mobile: false,
+      width: 1280, height: 720, deviceScaleFactor: 1, mobile: false,
     });
 
     const errors = [];
@@ -190,7 +180,6 @@ async function main() {
       }
       await new Promise((r) => setTimeout(r, 200));
 
-      // Check layout overflow & clipping diagnostics
       const diagRes = await cdp.send('Runtime.evaluate', {
         expression: `(() => {
           const doc = document.documentElement;
@@ -206,10 +195,17 @@ async function main() {
             for (const c of cards) {
               const cr = c.getBoundingClientRect();
               if (cr.width === 0) continue;
-              const overlapX = pr.left < cr.right && pr.right > cr.left;
-              const overlapY = pr.top < cr.bottom && pr.bottom > cr.top;
-              if (overlapX && overlapY) {
+              if (pr.left < cr.right && pr.right > cr.left && pr.top < cr.bottom && pr.bottom > cr.top) {
                 issues.push('Actor plate overlaps hand card: ' + Math.round(pr.bottom) + ' > ' + Math.round(cr.top));
+              }
+            }
+          }
+          for (let i = 0; i < plates.length; i++) {
+            for (let j = i + 1; j < plates.length; j++) {
+              const a = plates[i].getBoundingClientRect();
+              const b = plates[j].getBoundingClientRect();
+              if (a.width > 0 && b.width > 0 && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) {
+                issues.push('Two actor plates overlap horizontally');
               }
             }
           }
@@ -219,10 +215,8 @@ async function main() {
           }
           return {
             ready: Boolean(window.__KINTSUGI_READY),
-            scrollW: doc.scrollWidth,
-            clientW: doc.clientWidth,
-            scrollH: doc.scrollHeight,
-            clientH: doc.clientHeight,
+            scrollW: doc.scrollWidth, clientW: doc.clientWidth,
+            scrollH: doc.scrollHeight, clientH: doc.clientHeight,
             issues,
           };
         })()`,
@@ -236,23 +230,17 @@ async function main() {
 
       let shotBuf = null;
       for (const quality of [86, 78, 70, 62]) {
-        const cap = await cdp.send('Page.captureScreenshot', {
-          format: 'jpeg',
-          quality,
-        });
+        const cap = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality });
         const buf = Buffer.from(cap.data, 'base64');
-        if (buf.length <= 262144) {
-          shotBuf = buf;
-          break;
-        }
+        if (buf.length <= 262144) { shotBuf = buf; break; }
       }
-      if (!shotBuf) throw new Error(`Screenshot ${shot.name} exceeded 256 KiB even at lowest quality`);
+      if (!shotBuf) throw new Error(`Screenshot ${shot.name} exceeded 256 KiB`);
 
       writeFileSync(join(shotsDir, shot.name), shotBuf);
       console.log(`Captured ${shot.name}: ${(shotBuf.length / 1024).toFixed(1)} KiB (viewport ${diag.clientW}x${diag.clientH}, scroll ${diag.scrollW}x${diag.scrollH})`);
     }
 
-    // Worst-case break-ui stress check on combat page: 8 relics, 999 gold, 8 cards in hand
+    // Worst-case break-ui stress check: 8 relics, 3 potions, 9999 gold, 8 cards in hand
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${httpPort}/?shot=combat&seed=42` });
     await new Promise((r) => setTimeout(r, 350));
     const stressRes = await cdp.send('Runtime.evaluate', {
@@ -284,7 +272,6 @@ async function main() {
 
     if (errors.length > 0) throw new Error(`Console errors: ${errors.join('; ')}`);
     if (externalUrls.length > 0) throw new Error(`External network requests: ${externalUrls.join('; ')}`);
-
     cdp.close();
   } finally {
     chrome.kill('SIGKILL');
@@ -292,7 +279,4 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+main().catch((err) => { console.error(err); process.exit(1); });

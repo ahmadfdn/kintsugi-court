@@ -1,16 +1,16 @@
-// High-DPI Canvas 2D battle stage: painted backdrops, sprites, Crack veins, Gild barrier, and VFX.
+// High-DPI Canvas 2D battle stage: painted backdrops, spotlight halos, sprites, Crack veins, Gild barrier, and VFX.
 
 export const STAGE_WIDTH = 1280;
 export const STAGE_HEIGHT = 720;
 
 export function getHeroAnchor() {
-  return { x: 222, y: 326 };
+  return { x: 205, y: 326 };
 }
 
 export function getEnemyAnchors(count) {
-  if (count <= 1) return [{ x: 952, y: 330 }];
-  if (count === 2) return [{ x: 806, y: 334 }, { x: 1078, y: 322 }];
-  return [{ x: 742, y: 336 }, { x: 944, y: 322 }, { x: 1130, y: 334 }];
+  if (count <= 1) return [{ x: 960, y: 344 }];
+  if (count === 2) return [{ x: 806, y: 334 }, { x: 1082, y: 322 }];
+  return [{ x: 644, y: 332 }, { x: 896, y: 318 }, { x: 1126, y: 334 }];
 }
 
 export class StageRenderer {
@@ -26,19 +26,16 @@ export class StageRenderer {
     this.shake = 0;
     this.heroRecoil = 0;
     this.enemyRecoils = [0, 0, 0];
-    this.hoveredEnemy = -1;
-    this.aimOrigin = null;
-    this.aimTarget = null;
     this.reducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    for (let i = 0; i < 28; i += 1) {
+    for (let i = 0; i < 32; i += 1) {
       this.motes.push({
         x: (i * 197) % STAGE_WIDTH,
         y: (i * 113) % 460,
-        r: 1.4 + (i % 3) * 0.8,
+        r: 1.5 + (i % 3) * 0.9,
         speed: 8 + (i % 5) * 4,
         phase: i * 0.9,
       });
@@ -51,10 +48,7 @@ export class StageRenderer {
         ([key, src]) =>
           new Promise((resolve) => {
             const img = new Image();
-            img.onload = () => {
-              this.images.set(key, img);
-              resolve();
-            };
+            img.onload = () => { this.images.set(key, img); resolve(); };
             img.onerror = () => resolve();
             img.src = src;
           })
@@ -76,7 +70,7 @@ export class StageRenderer {
 
         this.slashes.push({
           x: anchor.x,
-          y: anchor.y - 74,
+          y: anchor.y - 72,
           angle: isShatter ? -0.35 : -0.55 + Math.random() * 0.3,
           life: isShatter ? 0.65 : 0.42,
           maxLife: isShatter ? 0.65 : 0.42,
@@ -90,7 +84,7 @@ export class StageRenderer {
           const spd = (isShatter ? 180 : 110) + Math.random() * 140;
           this.particles.push({
             x: anchor.x,
-            y: anchor.y - 72,
+            y: anchor.y - 70,
             vx: Math.cos(ang) * spd,
             vy: Math.sin(ang) * spd - 45,
             size: isShatter ? 4.5 + Math.random() * 4 : 3 + Math.random() * 2.5,
@@ -101,102 +95,84 @@ export class StageRenderer {
         }
 
         this.popups.push({
-          x: anchor.x + (isShatter ? 0 : -14),
-          y: anchor.y - (isShatter ? 168 : 132),
+          x: anchor.x - (isShatter ? 80 : 12),
+          y: anchor.y - (isShatter ? 132 : 118),
           text: evt.label,
           color: isShatter ? '#ffe07d' : '#fff5e4',
           stroke: isShatter ? '#7a2514' : '#17284a',
-          scale: isShatter ? 1.32 : 1.05,
+          scale: isShatter ? 1.28 : 1.05,
           life: 1.1,
           maxLife: 1.1,
         });
       } else if (evt.kind === 'enemy_crack') {
         const anchor = anchors[evt.enemyIndex] || anchors[0];
         this.popups.push({
-          x: anchor.x + 28,
-          y: anchor.y - 115,
-          text: evt.label,
-          color: '#f7c952',
-          stroke: '#17284a',
-          scale: 0.96,
-          life: 0.95,
-          maxLife: 0.95,
+          x: anchor.x + 26, y: anchor.y - 108, text: evt.label,
+          color: '#f7c952', stroke: '#17284a', scale: 0.96, life: 0.95, maxLife: 0.95,
         });
       } else if (evt.kind === 'player_block' || evt.kind === 'player_status' || evt.kind === 'player_heal') {
         this.popups.push({
-          x: hero.x,
-          y: hero.y - 148,
-          text: evt.label,
-          color: evt.color || '#7de0ff',
-          stroke: '#13203d',
-          scale: 1.0,
-          life: 0.95,
-          maxLife: 0.95,
+          x: hero.x + 85, y: hero.y - 122, text: evt.label,
+          color: evt.color || '#7de0ff', stroke: '#13203d', scale: 1.0, life: 0.95, maxLife: 0.95,
         });
       } else if (evt.kind === 'player_hit') {
         if (!this.reducedMotion) this.shake = 7;
         this.heroRecoil = 14;
         this.popups.push({
-          x: hero.x,
-          y: hero.y - 145,
-          text: evt.label,
-          color: '#ff8a73',
-          stroke: '#40110c',
-          scale: 1.15,
-          life: 1.0,
-          maxLife: 1.0,
+          x: hero.x, y: hero.y - 135, text: evt.label,
+          color: '#ff8a73', stroke: '#40110c', scale: 1.15, life: 1.0, maxLife: 1.0,
         });
       }
     }
   }
 
-  seedShowcaseFx(enemyIndex = 0) {
+  seedShowcaseFx(enemyIndex = 0, enemyCount = 3) {
     const hero = getHeroAnchor();
-    const anchor = getEnemyAnchors(2)[enemyIndex];
+    const anchor = getEnemyAnchors(enemyCount)[enemyIndex];
     this.slashes = [
       {
         x: anchor.x,
         y: anchor.y - 78,
-        angle: -0.42,
+        angle: -0.4,
         life: 0.45,
         maxLife: 0.65,
-        color: '#f5cf63',
-        width: 195,
+        color: '#ffe07d',
+        width: enemyCount === 1 ? 235 : 195,
       },
     ];
     this.particles = [];
-    for (let i = 0; i < 20; i += 1) {
-      const ang = (Math.PI * 2 * i) / 20;
-      const dist = 24 + (i % 4) * 18;
+    for (let i = 0; i < 24; i += 1) {
+      const ang = (Math.PI * 2 * i) / 24;
+      const dist = 22 + (i % 4) * 20;
       this.particles.push({
         x: anchor.x + Math.cos(ang) * dist,
-        y: anchor.y - 74 + Math.sin(ang) * dist * 0.75,
+        y: anchor.y - 76 + Math.sin(ang) * dist * 0.78,
         vx: 0,
         vy: 0,
-        size: 3.5 + (i % 3) * 1.5,
+        size: 3.5 + (i % 3) * 1.6,
         life: 0.6,
         maxLife: 0.85,
-        color: i % 3 === 0 ? '#e4563a' : '#f5cf63',
+        color: i % 3 === 0 ? '#e4563a' : '#ffe07d',
       });
     }
     this.popups = [
       {
-        x: anchor.x - 135,
-        y: anchor.y - 118,
-        text: 'SHATTER -16!',
-        color: '#ffe07d',
-        stroke: '#6c1f10',
-        scale: 1.24,
+        x: enemyCount === 1 ? 660 : 475,
+        y: 184,
+        text: enemyCount === 1 ? 'SHATTER -20!' : 'SHATTER -18!',
+        color: '#ffe285',
+        stroke: '#5e1a0d',
+        scale: 1.32,
         life: 0.95,
         maxLife: 1.1,
       },
       {
-        x: hero.x + 112,
+        x: hero.x + 126,
         y: hero.y - 118,
-        text: '+7 GILD',
-        color: '#f7d26a',
+        text: enemyCount === 1 ? '+12 GILD' : '+8 GILD',
+        color: '#ffe07d',
         stroke: '#162547',
-        scale: 1.05,
+        scale: 1.08,
         life: 0.95,
         maxLife: 1.1,
       },
@@ -221,12 +197,10 @@ export class StageRenderer {
       }
       if (p.life <= 0) this.particles.splice(i, 1);
     }
-
     for (let i = this.slashes.length - 1; i >= 0; i -= 1) {
       this.slashes[i].life -= dt;
       if (this.slashes[i].life <= 0) this.slashes.splice(i, 1);
     }
-
     for (let i = this.popups.length - 1; i >= 0; i -= 1) {
       const pop = this.popups[i];
       pop.life -= dt;
@@ -248,38 +222,55 @@ export class StageRenderer {
       ctx.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
     }
 
-    // Subtle lower vignette so bottom card tray always pops cleanly
-    const trayShade = ctx.createLinearGradient(0, 395, 0, STAGE_HEIGHT);
-    trayShade.addColorStop(0, 'rgba(12, 20, 42, 0)');
-    trayShade.addColorStop(0.5, 'rgba(12, 20, 42, 0.56)');
-    trayShade.addColorStop(1, 'rgba(10, 16, 34, 0.88)');
-    ctx.fillStyle = trayShade;
-    ctx.fillRect(0, 395, STAGE_WIDTH, STAGE_HEIGHT - 395);
+    // Subtle warm sky-light rays from upper center
+    const lantern = ctx.createRadialGradient(640, 120, 40, 640, 220, 560);
+    lantern.addColorStop(0, 'rgba(255, 224, 140, 0.14)');
+    lantern.addColorStop(1, 'rgba(12, 22, 46, 0)');
+    ctx.fillStyle = lantern;
+    ctx.fillRect(0, 0, STAGE_WIDTH, 480);
 
-    // Floating gold-leaf dust motes
+    // Rich lower cobalt gradient behind hand tray for stark card contrast
+    const trayShade = ctx.createLinearGradient(0, 390, 0, STAGE_HEIGHT);
+    trayShade.addColorStop(0, 'rgba(10, 18, 38, 0)');
+    trayShade.addColorStop(0.45, 'rgba(10, 18, 38, 0.65)');
+    trayShade.addColorStop(1, 'rgba(8, 14, 30, 0.94)');
+    ctx.fillStyle = trayShade;
+    ctx.fillRect(0, 390, STAGE_WIDTH, STAGE_HEIGHT - 390);
+
     for (const m of this.motes) {
       const x = (m.x + this.time * m.speed * 0.4) % STAGE_WIDTH;
       const y = m.y + Math.sin(this.time * 1.1 + m.phase) * 7;
-      const alpha = 0.25 + 0.2 * Math.sin(this.time * 1.8 + m.phase);
-      ctx.fillStyle = `rgba(244, 204, 102, ${alpha.toFixed(2)})`;
+      const alpha = 0.28 + 0.22 * Math.sin(this.time * 1.8 + m.phase);
+      ctx.fillStyle = `rgba(255, 218, 118, ${alpha.toFixed(2)})`;
       ctx.beginPath();
       ctx.arc(x, y, m.r, 0, Math.PI * 2);
       ctx.fill();
     }
   }
 
+  drawSpotlightHalo(x, y, radius, color) {
+    const ctx = this.ctx;
+    const g = ctx.createRadialGradient(x, y - radius * 0.48, radius * 0.12, x, y - radius * 0.48, radius * 0.92);
+    g.addColorStop(0, color);
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y - radius * 0.48, radius * 0.92, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   drawPlinth(x, y, radiusX, accent) {
     const ctx = this.ctx;
     ctx.save();
-    ctx.fillStyle = 'rgba(8, 14, 30, 0.48)';
+    ctx.fillStyle = 'rgba(8, 14, 30, 0.56)';
     ctx.beginPath();
-    ctx.ellipse(x, y + 6, radiusX * 1.02, 20, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y + 6, radiusX * 1.04, 19, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.strokeStyle = accent;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.ellipse(x, y + 2, radiusX * 0.92, 16, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y + 2, radiusX * 0.92, 15, 0, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
@@ -288,15 +279,15 @@ export class StageRenderer {
     if (stacks <= 0) return;
     const ctx = this.ctx;
     ctx.save();
-    const glow = Math.min(1, 0.45 + stacks * 0.12);
-    ctx.strokeStyle = `rgba(255, 214, 96, ${glow.toFixed(2)})`;
+    const glow = Math.min(1, 0.5 + stacks * 0.12);
+    ctx.strokeStyle = `rgba(255, 218, 102, ${glow.toFixed(2)})`;
     ctx.shadowColor = '#ffb72b';
-    ctx.shadowBlur = 10;
-    ctx.lineWidth = 2.2;
+    ctx.shadowBlur = 12;
+    ctx.lineWidth = 2.4;
     const branches = Math.min(5, stacks);
     for (let i = 0; i < branches; i += 1) {
-      const ox = (i - 2) * 16;
-      const oy = -size * 0.55 + (i % 2) * 18;
+      const ox = (i - 2) * 14;
+      const oy = -size * 0.52 + (i % 2) * 18;
       ctx.beginPath();
       ctx.moveTo(x + ox - 8, y + oy - 16);
       ctx.lineTo(x + ox + 5, y + oy);
@@ -307,11 +298,10 @@ export class StageRenderer {
     ctx.restore();
   }
 
-  drawStandee(spriteKey, x, y, drawSize, { bobOffset = 0, tint = null, flash = false, dead = false } = {}) {
-    if (dead) return;
+  drawStandee(spriteKey, x, y, drawSize, { bobOffset = 0, tint = null } = {}) {
     const ctx = this.ctx;
     const img = this.images.get(spriteKey);
-    const bob = this.reducedMotion ? 0 : Math.sin(this.time * 2.4 + bobOffset) * 3.5;
+    const bob = this.reducedMotion ? 0 : Math.sin(this.time * 2.4 + bobOffset) * 3.2;
 
     ctx.save();
     if (tint) ctx.filter = tint;
@@ -323,11 +313,6 @@ export class StageRenderer {
       ctx.arc(x, y - drawSize * 0.45 + bob, drawSize * 0.3, 0, Math.PI * 2);
       ctx.fill();
     }
-    if (flash) {
-      ctx.globalCompositeOperation = 'source-atop';
-      ctx.fillStyle = 'rgba(255, 240, 200, 0.35)';
-      ctx.fillRect(x - drawSize / 2, y - drawSize, drawSize, drawSize);
-    }
     ctx.restore();
   }
 
@@ -335,16 +320,16 @@ export class StageRenderer {
     if (block <= 0 && gild <= 0) return;
     const ctx = this.ctx;
     ctx.save();
-    ctx.strokeStyle = gild > 0 ? 'rgba(245, 207, 99, 0.78)' : 'rgba(122, 203, 255, 0.7)';
-    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = gild > 0 ? 'rgba(255, 224, 125, 0.85)' : 'rgba(122, 203, 255, 0.72)';
+    ctx.lineWidth = 2.8;
     ctx.shadowColor = gild > 0 ? '#e5b84b' : '#57b8ff';
-    ctx.shadowBlur = 12;
+    ctx.shadowBlur = 14;
     ctx.beginPath();
-    const r = 92;
+    const r = 86;
     for (let i = 0; i < 6; i += 1) {
       const a = (Math.PI / 3) * i - Math.PI / 6;
       const px = x + Math.cos(a) * r;
-      const py = y - 94 + Math.sin(a) * (r * 1.08);
+      const py = y - 84 + Math.sin(a) * (r * 1.08);
       if (i === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     }
@@ -360,17 +345,16 @@ export class StageRenderer {
     const cx = (from.x + to.x) * 0.5;
     const cy = Math.min(from.y, to.y) - 125;
 
-    ctx.strokeStyle = 'rgba(255, 214, 96, 0.92)';
+    ctx.strokeStyle = 'rgba(255, 218, 102, 0.95)';
     ctx.lineWidth = 4;
     ctx.setLineDash([12, 8]);
     ctx.shadowColor = '#f5b832';
-    ctx.shadowBlur = 12;
+    ctx.shadowBlur = 14;
     ctx.beginPath();
     ctx.moveTo(from.x, from.y);
     ctx.quadraticCurveTo(cx, cy, to.x, to.y);
     ctx.stroke();
 
-    // Target reticle ring
     ctx.setLineDash([]);
     ctx.beginPath();
     ctx.arc(to.x, to.y, 20, 0, Math.PI * 2);
@@ -392,9 +376,7 @@ export class StageRenderer {
     ctx.scale(dpr, dpr);
 
     if (this.shake > 0.2 && !this.reducedMotion) {
-      const sx = (Math.random() - 0.5) * this.shake;
-      const sy = (Math.random() - 0.5) * this.shake;
-      ctx.translate(sx, sy);
+      ctx.translate((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
     }
 
     const bgKey = combat && combat.isBoss ? 'arena-boss' : 'arena-kiln';
@@ -402,22 +384,26 @@ export class StageRenderer {
 
     if (combat) {
       const hero = getHeroAnchor();
-      this.drawPlinth(hero.x, hero.y, 76, 'rgba(232, 189, 86, 0.65)');
-      this.drawStandee('hero-mender', hero.x + this.heroRecoil, hero.y, 180, { bobOffset: 0 });
+      this.drawSpotlightHalo(hero.x, hero.y, 170, 'rgba(255, 224, 140, 0.22)');
+      this.drawPlinth(hero.x, hero.y, 74, 'rgba(232, 189, 86, 0.72)');
+      this.drawStandee('hero-mender', hero.x + this.heroRecoil, hero.y, 178, { bobOffset: 0 });
       this.drawGildShield(hero.x, hero.y, combat.playerBlock, combat.playerGild);
 
       const anchors = getEnemyAnchors(combat.enemies.length);
+      const baseSize = combat.enemies.length >= 3 ? 156 : 168;
       for (let i = 0; i < combat.enemies.length; i += 1) {
         const enemy = combat.enemies[i];
         if (enemy.hp <= 0) continue;
         const pos = anchors[i];
         const isSelected = i === combat.selectedTargetIndex;
-        const size = Math.round(172 * enemy.scale);
+        const size = Math.round(baseSize * enemy.scale);
+        this.drawSpotlightHalo(
+          pos.x, pos.y, size * 0.95,
+          enemy.isBoss ? 'rgba(255, 196, 86, 0.30)' : isSelected ? 'rgba(255, 214, 120, 0.22)' : 'rgba(110, 165, 255, 0.14)'
+        );
         this.drawPlinth(
-          pos.x,
-          pos.y,
-          enemy.isBoss ? 104 : 78,
-          isSelected ? 'rgba(255, 208, 92, 0.9)' : 'rgba(130, 165, 224, 0.45)'
+          pos.x, pos.y, enemy.isBoss ? 102 : 70,
+          isSelected ? 'rgba(255, 214, 102, 0.95)' : 'rgba(130, 165, 224, 0.48)'
         );
         this.drawStandee(enemy.sprite, pos.x + (this.enemyRecoils[i] || 0), pos.y, size, {
           bobOffset: i * 1.4 + 0.7,
@@ -428,13 +414,10 @@ export class StageRenderer {
 
       if (showTargetArc) {
         const target = anchors[combat.selectedTargetIndex] || anchors[0];
-        if (target) {
-          this.drawAimArc({ x: 560, y: 492 }, { x: target.x, y: target.y - 74 });
-        }
+        if (target) this.drawAimArc({ x: 350, y: 492 }, { x: target.x, y: target.y - 74 });
       }
     }
 
-    // Slashes
     for (const s of this.slashes) {
       const p = Math.max(0, s.life / s.maxLife);
       ctx.save();
@@ -443,7 +426,7 @@ export class StageRenderer {
       ctx.globalAlpha = p;
       ctx.strokeStyle = s.color;
       ctx.shadowColor = s.color;
-      ctx.shadowBlur = 16;
+      ctx.shadowBlur = 18;
       ctx.lineWidth = 7 * p + 2;
       ctx.beginPath();
       ctx.moveTo(-s.width * 0.5, 16);
@@ -452,7 +435,6 @@ export class StageRenderer {
       ctx.restore();
     }
 
-    // Particles
     for (const p of this.particles) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
@@ -463,7 +445,6 @@ export class StageRenderer {
       ctx.restore();
     }
 
-    // Popups
     for (const pop of this.popups) {
       const alpha = Math.min(1, (pop.life / pop.maxLife) * 1.5);
       ctx.save();
@@ -493,10 +474,12 @@ export class StageRenderer {
     ctx.save();
     ctx.scale(dpr, dpr);
     this.drawBackdrop(isBossScene ? 'arena-boss' : 'arena-kiln');
-    this.drawPlinth(230, 500, 92, 'rgba(232, 189, 86, 0.7)');
-    this.drawStandee('hero-mender', 230, 500, 240, { bobOffset: 0 });
+    this.drawSpotlightHalo(220, 500, 190, 'rgba(255, 224, 140, 0.22)');
+    this.drawPlinth(220, 500, 90, 'rgba(232, 189, 86, 0.72)');
+    this.drawStandee('hero-mender', 220, 500, 232, { bobOffset: 0 });
     if (!isBossScene) {
-      this.drawPlinth(1040, 492, 110, 'rgba(216, 74, 50, 0.7)');
+      this.drawSpotlightHalo(1040, 492, 220, 'rgba(255, 190, 92, 0.25)');
+      this.drawPlinth(1040, 492, 110, 'rgba(216, 74, 50, 0.72)');
       this.drawStandee('boss-sovereign', 1040, 492, 265, { bobOffset: 1.5 });
     }
     ctx.restore();

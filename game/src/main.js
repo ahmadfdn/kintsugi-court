@@ -1,25 +1,18 @@
-// Application entry point: coordinates engine state, Canvas stage, DOM HUD, audio, and input.
+// Application entry point: coordinates engine state, Canvas stage, DOM HUD, Glaze Phials, audio, and input.
 
 import { CourtAudio } from './audio/synth.js';
-import { canPlayCard, endPlayerTurn, getLivingEnemyIndices, normalizeTargetIndex, playCard, startCombat } from './combat/resolver.js';
+import { canPlayCard, endPlayerTurn, getLivingEnemyIndices, normalizeTargetIndex, playCard, startCombat, usePotion } from './combat/resolver.js';
 import { createCardInstance, getCardSpec, getRewardPoolIds } from './data/cards.js';
 import { CURIO_EVENTS } from './data/events.js';
-import { getObtainableRelicIds, RELIC_CATALOG } from './data/relics.js';
+import { getObtainableRelicIds } from './data/relics.js';
 import { pickOne } from './engine/rng.js';
 import { addCardToDeck, createRunState, gainGold, grantRelic, healPlayer, removeCardFromDeck, upgradeCardInDeck } from './engine/state.js';
 import { advanceToNode, pickEncounterForRoom } from './map/generator.js';
 import { StageRenderer } from './render/stage.js';
 import { buildRewardOffer, stageShotScene } from './shots.js';
 import {
-  createCardElement,
-  renderCombatHud,
-  renderEndScreen,
-  renderEventScreen,
-  renderMapScreen,
-  renderMarketScreen,
-  renderRestScreen,
-  renderRewardScreen,
-  renderTopHud,
+  createCardElement, renderCombatHud, renderEndScreen, renderEventScreen,
+  renderMapScreen, renderMarketScreen, renderRestScreen, renderRewardScreen, renderTopHud,
 } from './ui/hud.js';
 
 const ASSET_PATHS = {
@@ -46,6 +39,7 @@ const refs = {
   goldText: document.getElementById('hud-gold-text'),
   floorText: document.getElementById('hud-floor-text'),
   deckCount: document.getElementById('hud-deck-count'),
+  potionsRow: document.getElementById('hud-potions'),
   relicsRow: document.getElementById('hud-relics'),
   btnDeck: document.getElementById('btn-deck'),
   btnMap: document.getElementById('btn-map'),
@@ -62,15 +56,18 @@ const refs = {
   titleSeedTag: document.getElementById('title-seed-tag'),
   btnStartRun: document.getElementById('btn-start-run'),
   actorsLayer: document.getElementById('combat-actors-layer'),
-  combatBanner: document.getElementById('combat-banner'),
+  flowBadge: document.getElementById('flow-badge'),
   energyText: document.getElementById('energy-text'),
   drawCount: document.getElementById('draw-count'),
   discardCount: document.getElementById('discard-count'),
+  exhaustCount: document.getElementById('exhaust-count'),
   handFan: document.getElementById('hand-fan'),
   btnDrawPile: document.getElementById('btn-draw-pile'),
   btnDiscardPile: document.getElementById('btn-discard-pile'),
+  btnExhaustPile: document.getElementById('btn-exhaust-pile'),
   btnEndTurn: document.getElementById('btn-end-turn'),
   mapSubtitle: document.getElementById('map-subtitle'),
+  mapActsBar: document.getElementById('map-acts-bar'),
   mapLines: document.getElementById('map-lines'),
   mapNodes: document.getElementById('map-nodes'),
   rewardSummary: document.getElementById('reward-summary'),
@@ -110,34 +107,22 @@ function syncScreens() {
 
   renderTopHud(runState, refs, handlers);
 
-  if (s === 'title') {
-    refs.titleSeedTag.textContent = `Expedition Seed #${runState.seed}`;
-  } else if (s === 'combat') {
-    renderCombatHud(runState, refs, uiState, handlers);
-  } else if (s === 'map') {
-    renderMapScreen(runState, refs, handlers);
-  } else if (s === 'reward') {
-    renderRewardScreen(runState, refs, handlers);
-  } else if (s === 'rest') {
-    renderRestScreen(runState, refs, handlers);
-  } else if (s === 'market') {
-    renderMarketScreen(runState, refs, handlers);
-  } else if (s === 'event') {
-    renderEventScreen(runState, refs, handlers);
-  } else if (s === 'victory' || s === 'defeat') {
-    renderEndScreen(runState, refs, handlers);
-  }
+  if (s === 'title') refs.titleSeedTag.textContent = `Expedition Seed #${runState.seed}`;
+  else if (s === 'combat') renderCombatHud(runState, refs, uiState, handlers);
+  else if (s === 'map') renderMapScreen(runState, refs, handlers);
+  else if (s === 'reward') renderRewardScreen(runState, refs, handlers);
+  else if (s === 'rest') renderRestScreen(runState, refs, handlers);
+  else if (s === 'market') renderMarketScreen(runState, refs, handlers);
+  else if (s === 'event') renderEventScreen(runState, refs, handlers);
+  else if (s === 'victory' || s === 'defeat') renderEndScreen(runState, refs, handlers);
 }
 
 function buildMarketInventory() {
   const rng = runState.rng;
-  const commons = getRewardPoolIds('common');
-  const uncommons = getRewardPoolIds('uncommon');
-  const rares = getRewardPoolIds('rare');
   const cards = [
-    { card: createCardInstance(pickOne(rng, commons), runState.nextUid(), false), price: 45, sold: false },
-    { card: createCardInstance(pickOne(rng, uncommons), runState.nextUid(), false), price: 65, sold: false },
-    { card: createCardInstance(pickOne(rng, rares), runState.nextUid(), false), price: 95, sold: false },
+    { card: createCardInstance(pickOne(rng, getRewardPoolIds('common')), runState.nextUid(), false), price: 45, sold: false },
+    { card: createCardInstance(pickOne(rng, getRewardPoolIds('uncommon')), runState.nextUid(), false), price: 65, sold: false },
+    { card: createCardInstance(pickOne(rng, getRewardPoolIds('rare')), runState.nextUid(), false), price: 95, sold: false },
   ];
   const relicsAvail = getObtainableRelicIds(runState.relics);
   const relics = relicsAvail.length > 0 ? [{ relicId: pickOne(rng, relicsAvail), price: 110, sold: false }] : [];
@@ -149,9 +134,7 @@ function openPileModal(title, cards) {
   refs.overlayBody.innerHTML = '';
   const grid = document.createElement('div');
   grid.className = 'overlay-cards-grid';
-  for (const card of cards) {
-    grid.appendChild(createCardElement(card, { playable: true }));
-  }
+  for (const card of cards) grid.appendChild(createCardElement(card, { playable: true }));
   refs.overlayBody.appendChild(grid);
   refs.overlayModal.classList.remove('hidden');
 }
@@ -161,17 +144,14 @@ function openMapPreviewModal() {
   const visitedSet = new Set(runState.map.visitedIds);
   const rows = runState.map.floors
     .map((floorNodes) => {
-      const floorNum = floorNodes[0].floor;
       const pills = floorNodes
         .map((n) => {
           const isVisited = visitedSet.has(n.id);
           const isCurr = runState.map.currentNodeId === n.id;
-          return `<span class="end-relic-chip" style="opacity:${isVisited ? 1 : 0.55};border-color:${
-            isCurr ? '#ffe285' : 'rgba(229,184,75,0.4)'
-          }">${isCurr ? '▶ ' : ''}${n.type.toUpperCase()}</span>`;
+          return `<span class="end-relic-chip" style="opacity:${isVisited ? 1 : 0.55};border-color:${isCurr ? '#ffe285' : 'rgba(229,184,75,0.4)'}">${isCurr ? '▶ ' : ''}${n.type.toUpperCase()}</span>`;
         })
         .join(' ');
-      return `<div class="help-item"><strong>Floor ${floorNum}</strong><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${pills}</div></div>`;
+      return `<div class="help-item"><strong>Floor ${floorNodes[0].floor}</strong><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${pills}</div></div>`;
     })
     .join('');
   refs.overlayBody.innerHTML = `<div class="help-list">${rows}</div>`;
@@ -182,56 +162,59 @@ function openHelpModal() {
   refs.overlayTitle.textContent = 'How to Play — Kintsugi Court';
   refs.overlayBody.innerHTML = `
     <div class="help-list">
-      <div class="help-item"><strong>1. Crack &amp; Shatter</strong><br/>Attacks and fracture cards apply <em>Crack</em> to enemies. Reaching <strong>5 Crack</strong> on an enemy triggers a golden <strong>Shatter</strong> burst for 10+ bonus damage!</div>
-      <div class="help-item"><strong>2. Block &amp; Gild</strong><br/><em>Block</em> absorbs incoming enemy hits this turn. <em>Gild</em> lingers across turns and retaliates against attackers.</div>
-      <div class="help-item"><strong>3. Controls</strong><br/>Click a card (or press <strong>1–9</strong>) to select/play. Click an enemy (or press <strong>← / →</strong>) to switch targets. Press <strong>E</strong> to End Turn, <strong>D</strong> for Deck, <strong>Esc</strong> to cancel.</div>
-      <div class="help-item"><strong>4. Ascend 12 Chambers</strong><br/>Navigate the branching Kiln Map through Skirmishes, Elites, Rest Kilns, Markets, and Curios to defeat <strong>The Unfired Sovereign</strong> on Floor 12.</div>
+      <div class="help-item"><strong>1. Crack &amp; Shatter</strong><br/>Attacks and fracture cards stack <em>Crack</em>. Reaching <strong>5 Crack</strong> triggers a golden <strong>Shatter</strong> burst for 10+ bonus damage!</div>
+      <div class="help-item"><strong>2. Block, Gild &amp; Phials</strong><br/><em>Block</em> shields this turn; <em>Gild</em> persists and retaliates. Click any <strong>Glaze Phial</strong> in the top bar during combat for instant tactical boosts.</div>
+      <div class="help-item"><strong>3. Controls</strong><br/>Click or press <strong>1–9</strong> for cards, <strong>← / →</strong> to switch target, <strong>E</strong> to End Turn, <strong>D</strong> for Deck, <strong>Esc</strong> to cancel.</div>
+      <div class="help-item"><strong>4. Ascend 3 Acts (15 Floors)</strong><br/>Navigate Skirmishes, Elites, Rest Kilns, Markets, and Curios to vanquish <strong>The Unfired Sovereign</strong> on Floor 15.</div>
     </div>
   `;
   refs.overlayModal.classList.remove('hidden');
 }
 
+function resolveVictoryIfWon() {
+  const combat = runState.combat;
+  if (!combat || combat.outcome !== 'victory') return;
+  audio.playVictory();
+  setTimeout(() => {
+    if (combat.isBoss) runState.screen = 'victory';
+    else { runState.reward = buildRewardOffer(runState, combat.isElite); runState.screen = 'reward'; }
+    syncScreens();
+  }, 520);
+}
+
 function handleAfterCardPlayed(res) {
   if (!res.played) return;
-  const combat = runState.combat;
-  stage.triggerFx(res.fxEvents, combat.enemies.length);
-
+  stage.triggerFx(res.fxEvents, runState.combat.enemies.length);
   if (res.fxEvents.some((e) => e.kind === 'shatter')) audio.playShatter();
   else if (res.spec.type === 'attack') audio.playAttack();
   else audio.playBlock();
-
   uiState.selectedCardIndex = -1;
-
-  if (combat.outcome === 'victory') {
-    audio.playVictory();
-    setTimeout(() => {
-      if (combat.isBoss) {
-        runState.screen = 'victory';
-      } else {
-        runState.reward = buildRewardOffer(runState, combat.isElite);
-        runState.screen = 'reward';
-      }
-      syncScreens();
-    }, 520);
-  }
+  resolveVictoryIfWon();
   syncScreens();
 }
 
 const handlers = {
   isMuted: () => audio.muted,
+  onUsePotion(slotIdx) {
+    if (!runState.combat || runState.combat.outcome) return;
+    const res = usePotion(runState.combat, runState, slotIdx);
+    if (!res.used) return;
+    stage.triggerFx(res.fxEvents, runState.combat.enemies.length);
+    if (res.fxEvents.some((e) => e.kind === 'shatter')) audio.playShatter();
+    else audio.playBlock();
+    resolveVictoryIfWon();
+    syncScreens();
+  },
   onSelectTarget(idx) {
     if (!runState.combat || runState.combat.outcome) return;
     runState.combat.selectedTargetIndex = idx;
     if (uiState.selectedCardIndex >= 0 && canPlayCard(runState.combat, uiState.selectedCardIndex)) {
-      const res = playCard(runState.combat, runState, uiState.selectedCardIndex, idx);
-      handleAfterCardPlayed(res);
+      handleAfterCardPlayed(playCard(runState.combat, runState, uiState.selectedCardIndex, idx));
       return;
     }
     syncScreens();
   },
-  onHoverCard() {
-    audio.playCardHover();
-  },
+  onHoverCard() { audio.playCardHover(); },
   onClickCard(handIndex) {
     const combat = runState.combat;
     if (!combat || uiState.turnBusy || !canPlayCard(combat, handIndex)) return;
@@ -242,27 +225,19 @@ const handlers = {
       syncScreens();
       return;
     }
-    const res = playCard(combat, runState, handIndex, combat.selectedTargetIndex);
-    handleAfterCardPlayed(res);
+    handleAfterCardPlayed(playCard(combat, runState, handIndex, combat.selectedTargetIndex));
   },
   onPickRoom(nodeId) {
     const node = advanceToNode(runState.map, nodeId);
     runState.floor = node.floor;
     runState.lastNodeType = node.type;
     if (node.type === 'combat' || node.type === 'elite' || node.type === 'boss') {
-      const pool = pickEncounterForRoom(node.type, node.floor, runState.rng);
-      startCombat(runState, pool, node.type, runState.rng);
+      startCombat(runState, pickEncounterForRoom(node.type, node.floor), node.type, runState.rng);
       uiState.selectedCardIndex = -1;
       runState.screen = 'combat';
-    } else if (node.type === 'rest') {
-      runState.screen = 'rest';
-    } else if (node.type === 'market') {
-      runState.market = buildMarketInventory();
-      runState.screen = 'market';
-    } else if (node.type === 'curio') {
-      runState.activeEvent = pickOne(runState.rng, CURIO_EVENTS);
-      runState.screen = 'event';
-    }
+    } else if (node.type === 'rest') runState.screen = 'rest';
+    else if (node.type === 'market') { runState.market = buildMarketInventory(); runState.screen = 'market'; }
+    else if (node.type === 'curio') { runState.activeEvent = pickOne(runState.rng, CURIO_EVENTS); runState.screen = 'event'; }
     syncScreens();
   },
   onDraftCard(idx) {
@@ -274,17 +249,8 @@ const handlers = {
     runState.screen = 'map';
     syncScreens();
   },
-  onRestHeal() {
-    const healAmt = Math.max(12, Math.round(runState.maxHp * 0.3));
-    healPlayer(runState, healAmt);
-    runState.screen = 'map';
-    syncScreens();
-  },
-  onUpgradeCard(uid) {
-    upgradeCardInDeck(runState, uid);
-    runState.screen = 'map';
-    syncScreens();
-  },
+  onRestHeal() { healPlayer(runState, Math.max(12, Math.round(runState.maxHp * 0.3))); runState.screen = 'map'; syncScreens(); },
+  onUpgradeCard(uid) { upgradeCardInDeck(runState, uid); runState.screen = 'map'; syncScreens(); },
   onBuyMarketCard(idx) {
     const offer = runState.market?.cards[idx];
     if (!offer || offer.sold || runState.gold < offer.price) return;
@@ -313,28 +279,22 @@ const handlers = {
   onChooseEvent(idx) {
     const evt = runState.activeEvent;
     if (!evt) return;
-    const choice = evt.choices[idx];
-    const eff = choice.effect;
+    const eff = evt.choices[idx].effect;
     if (eff.goldCost && runState.gold < eff.goldCost) return;
     if (eff.goldCost) runState.gold -= eff.goldCost;
     if (eff.gold) gainGold(runState, eff.gold);
     if (eff.heal) healPlayer(runState, eff.heal);
-    if (eff.maxHp) {
-      runState.maxHp += eff.maxHp;
-      runState.hp = Math.min(runState.maxHp, runState.hp + eff.maxHp);
-    }
+    if (eff.maxHp) { runState.maxHp += eff.maxHp; runState.hp = Math.min(runState.maxHp, runState.hp + eff.maxHp); }
     if (eff.hpCost) runState.hp = Math.max(1, runState.hp - eff.hpCost);
     if (eff.upgradeRandom) {
-      const candidate = runState.deck.find((c) => !c.upgraded);
-      if (candidate) upgradeCardInDeck(runState, candidate.uid);
+      const c = runState.deck.find((d) => !d.upgraded);
+      if (c) upgradeCardInDeck(runState, c.uid);
     }
     if (eff.grantRelic) {
       const avail = getObtainableRelicIds(runState.relics);
       if (avail.length > 0) grantRelic(runState, pickOne(runState.rng, avail));
     }
-    if (eff.addRareCard) {
-      addCardToDeck(runState, pickOne(runState.rng, getRewardPoolIds('rare')), false);
-    }
+    if (eff.addRareCard) addCardToDeck(runState, pickOne(runState.rng, getRewardPoolIds('rare')), false);
     if (eff.purgeStarter) {
       const starter = runState.deck.find((c) => c.id === 'brush-strike' || c.id === 'lacquer-ward');
       if (starter) removeCardFromDeck(runState, starter.uid);
@@ -351,51 +311,25 @@ const handlers = {
   },
 };
 
-refs.btnStartRun.addEventListener('click', () => {
-  audio.unlock();
-  runState.screen = 'map';
-  syncScreens();
-});
-
+refs.btnStartRun.addEventListener('click', () => { audio.unlock(); runState.screen = 'map'; syncScreens(); });
 refs.btnEndTurn.addEventListener('click', () => {
   if (!runState.combat || runState.combat.outcome || uiState.turnBusy) return;
   audio.playTurnEnd();
   uiState.selectedCardIndex = -1;
   const fx = endPlayerTurn(runState.combat, runState);
   stage.triggerFx(fx, runState.combat.enemies.length);
-  if (runState.combat.outcome === 'defeat') {
-    runState.screen = 'defeat';
-  }
+  if (runState.combat.outcome === 'defeat') runState.screen = 'defeat';
   syncScreens();
 });
-
-refs.btnSkipReward.addEventListener('click', () => {
-  runState.screen = 'map';
-  syncScreens();
-});
-
-refs.btnLeaveMarket.addEventListener('click', () => {
-  runState.screen = 'map';
-  syncScreens();
-});
-
+refs.btnSkipReward.addEventListener('click', () => { runState.screen = 'map'; syncScreens(); });
+refs.btnLeaveMarket.addEventListener('click', () => { runState.screen = 'map'; syncScreens(); });
 refs.btnDeck.addEventListener('click', () => openPileModal('Expedition Deck', runState.deck));
-refs.btnDrawPile.addEventListener('click', () => {
-  if (runState.combat) openPileModal('Draw Pile', runState.combat.drawPile);
-});
-refs.btnDiscardPile.addEventListener('click', () => {
-  if (runState.combat) openPileModal('Discard Pile', runState.combat.discardPile);
-});
-refs.btnMap.addEventListener('click', () => {
-  if (runState.screen !== 'title' && runState.screen !== 'victory' && runState.screen !== 'defeat') {
-    openMapPreviewModal();
-  }
-});
+refs.btnDrawPile.addEventListener('click', () => { if (runState.combat) openPileModal('Draw Pile', runState.combat.drawPile); });
+refs.btnDiscardPile.addEventListener('click', () => { if (runState.combat) openPileModal('Discard Pile', runState.combat.discardPile); });
+refs.btnExhaustPile.addEventListener('click', () => { if (runState.combat) openPileModal('Exhausted Cards', runState.combat.exhaustPile); });
+refs.btnMap.addEventListener('click', () => { if (runState.screen !== 'title' && runState.screen !== 'victory' && runState.screen !== 'defeat') openMapPreviewModal(); });
 refs.btnHelp.addEventListener('click', openHelpModal);
-refs.btnMute.addEventListener('click', () => {
-  audio.toggleMute();
-  renderTopHud(runState, refs, handlers);
-});
+refs.btnMute.addEventListener('click', () => { audio.toggleMute(); renderTopHud(runState, refs, handlers); });
 refs.btnCloseOverlay.addEventListener('click', () => refs.overlayModal.classList.add('hidden'));
 
 window.addEventListener('keydown', (evt) => {
@@ -403,26 +337,14 @@ window.addEventListener('keydown', (evt) => {
     if (evt.key === 'Escape') refs.overlayModal.classList.add('hidden');
     return;
   }
-  if (runState.screen === 'title' && (evt.key === 'Enter' || evt.key === ' ')) {
-    refs.btnStartRun.click();
-    return;
-  }
-  if (evt.key === 'd' || evt.key === 'D') {
-    if (runState.screen !== 'title') openPileModal('Expedition Deck', runState.deck);
-    return;
-  }
-  if (evt.key === '?') {
-    openHelpModal();
-    return;
-  }
+  if (runState.screen === 'title' && (evt.key === 'Enter' || evt.key === ' ')) { refs.btnStartRun.click(); return; }
+  if (evt.key === 'd' || evt.key === 'D') { if (runState.screen !== 'title') openPileModal('Expedition Deck', runState.deck); return; }
+  if (evt.key === '?') { openHelpModal(); return; }
   if (runState.screen !== 'combat' || !runState.combat || runState.combat.outcome) return;
 
-  if (evt.key === 'e' || evt.key === 'E') {
-    refs.btnEndTurn.click();
-  } else if (evt.key === 'Escape') {
-    uiState.selectedCardIndex = -1;
-    syncScreens();
-  } else if (evt.key === 'ArrowRight' || evt.key === 'ArrowLeft' || evt.key === 'Tab') {
+  if (evt.key === 'e' || evt.key === 'E') refs.btnEndTurn.click();
+  else if (evt.key === 'Escape') { uiState.selectedCardIndex = -1; syncScreens(); }
+  else if (evt.key === 'ArrowRight' || evt.key === 'ArrowLeft' || evt.key === 'Tab') {
     evt.preventDefault();
     const living = getLivingEnemyIndices(runState.combat);
     if (living.length > 0) {
@@ -439,7 +361,6 @@ window.addEventListener('keydown', (evt) => {
 
 async function bootstrap() {
   await stage.preloadAssets(ASSET_PATHS);
-
   const params = new URLSearchParams(window.location.search);
   const shot = params.get('shot');
   const seedParam = Number(params.get('seed')) || 42;
@@ -450,11 +371,8 @@ async function bootstrap() {
     runState = staged.runState;
     uiState.selectedCardIndex = staged.selectedCardIndex;
     syncScreens();
-    if (runState.screen === 'combat') {
-      stage.renderCombat(runState.combat, { showTargetArc: uiState.selectedCardIndex >= 0 });
-    } else {
-      stage.renderTitleBackdrop(runState.screen === 'victory');
-    }
+    if (runState.screen === 'combat') stage.renderCombat(runState.combat, { showTargetArc: uiState.selectedCardIndex >= 0 });
+    else stage.renderTitleBackdrop(runState.screen === 'victory');
     window.__KINTSUGI_READY = true;
     return;
   }
@@ -468,10 +386,8 @@ async function bootstrap() {
     lastTs = ts;
     stage.step(dt);
     if (runState.screen === 'combat' && runState.combat) {
-      const selectedCard =
-        uiState.selectedCardIndex >= 0 ? runState.combat.hand[uiState.selectedCardIndex] : null;
-      const showArc = Boolean(selectedCard && getCardSpec(selectedCard).target === 'single');
-      stage.renderCombat(runState.combat, { showTargetArc: showArc });
+      const selectedCard = uiState.selectedCardIndex >= 0 ? runState.combat.hand[uiState.selectedCardIndex] : null;
+      stage.renderCombat(runState.combat, { showTargetArc: Boolean(selectedCard && getCardSpec(selectedCard).target === 'single') });
     } else {
       stage.renderTitleBackdrop(runState.screen === 'victory');
     }

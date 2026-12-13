@@ -1,9 +1,12 @@
-// Single source of truth for expedition state, deck mutations, and verified scoring.
+// Single source of truth for expedition state, deck, relics, Glaze Phials, and verified score.
 
 import { createCardInstance, STARTER_DECK_IDS } from '../data/cards.js';
+import { POTION_CATALOG } from '../data/potions.js';
 import { RELIC_CATALOG } from '../data/relics.js';
 import { generateExpeditionMap, TOTAL_FLOORS } from '../map/generator.js';
 import { createSeededRng } from './rng.js';
+
+export const MAX_POTIONS = 3;
 
 export function createRunState(seed = 42) {
   const rng = createSeededRng(seed);
@@ -18,13 +21,14 @@ export function createRunState(seed = 42) {
     rng,
     nextUid,
     screen: 'title',
-    hp: 72,
-    maxHp: 72,
-    gold: 90,
+    hp: 76,
+    maxHp: 76,
+    gold: 95,
     floor: 0,
     totalFloors: TOTAL_FLOORS,
     deck,
     relics: ['kiln-seal'],
+    potions: ['molten-tonic', 'fracture-vial', null],
     map,
     combat: null,
     reward: null,
@@ -37,9 +41,10 @@ export function createRunState(seed = 42) {
       bossesSlain: 0,
       cardsPlayed: 0,
       shattersTriggered: 0,
+      potionsUsed: 0,
       totalDamageDealt: 0,
       totalBlockGained: 0,
-      goldEarned: 90,
+      goldEarned: 95,
       turnsTaken: 0,
       victorious: false,
     },
@@ -76,6 +81,14 @@ export function grantRelic(runState, relicId) {
   return true;
 }
 
+export function addPotion(runState, potionId) {
+  if (!POTION_CATALOG[potionId]) return false;
+  const emptyIdx = runState.potions.findIndex((p) => p === null);
+  if (emptyIdx === -1) return false;
+  runState.potions[emptyIdx] = potionId;
+  return true;
+}
+
 export function healPlayer(runState, amount) {
   const before = runState.hp;
   runState.hp = Math.min(runState.maxHp, runState.hp + Math.max(0, amount));
@@ -100,6 +113,6 @@ export function computeRunScore(runState) {
     s.shattersTriggered * 18 +
     upgradedCount * 15 +
     runState.relics.length * 30 +
-    (s.victorious ? 200 + runState.hp * 2 : 0)
+    (s.victorious ? 220 + runState.hp * 2 : 0)
   );
 }
