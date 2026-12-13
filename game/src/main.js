@@ -1,18 +1,25 @@
 // Application entry point: coordinates engine state, Canvas stage, DOM HUD, Glaze Phials, audio, and input.
 
 import { CourtAudio } from './audio/synth.js';
-import { canPlayCard, endPlayerTurn, getLivingEnemyIndices, normalizeTargetIndex, playCard, startCombat, usePotion } from './combat/resolver.js';
+import {
+  canPlayCard, endPlayerTurn, getLivingEnemyIndices, normalizeTargetIndex,
+  playCard, startCombat, triggerKilnSurge, usePotion,
+} from './combat/resolver.js';
 import { createCardInstance, getCardSpec, getRewardPoolIds } from './data/cards.js';
 import { CURIO_EVENTS } from './data/events.js';
 import { getObtainableRelicIds } from './data/relics.js';
 import { pickOne } from './engine/rng.js';
-import { addCardToDeck, createRunState, gainGold, grantRelic, healPlayer, removeCardFromDeck, upgradeCardInDeck } from './engine/state.js';
+import {
+  addCardToDeck, computeRunScore, createRunState, gainGold, grantRelic,
+  healPlayer, hydrateRunState, removeCardFromDeck, upgradeCardInDeck,
+} from './engine/state.js';
+import { loadRunFromStorage, recordRunFinish, saveRunToStorage } from './engine/storage.js';
 import { advanceToNode, pickEncounterForRoom } from './map/generator.js';
 import { StageRenderer } from './render/stage.js';
 import { buildRewardOffer, stageShotScene } from './shots.js';
 import {
-  createCardElement, renderCombatHud, renderEndScreen, renderEventScreen,
-  renderMapScreen, renderMarketScreen, renderRestScreen, renderRewardScreen, renderTopHud,
+  createCardElement, renderCombatHud, renderEndScreen, renderEventScreen, renderMapScreen,
+  renderMarketScreen, renderRestScreen, renderRewardScreen, renderTitleControls, renderTopHud,
 } from './ui/hud.js';
 
 const ASSET_PATHS = {
@@ -32,67 +39,36 @@ const ASSET_PATHS = {
   'card-sovereign': './assets/card-sovereign.webp',
 };
 
+const $ = (id) => document.getElementById(id);
 const refs = {
-  canvas: document.getElementById('stage-canvas'),
-  topHud: document.getElementById('top-hud'),
-  hpText: document.getElementById('hud-hp-text'),
-  goldText: document.getElementById('hud-gold-text'),
-  floorText: document.getElementById('hud-floor-text'),
-  deckCount: document.getElementById('hud-deck-count'),
-  potionsRow: document.getElementById('hud-potions'),
-  relicsRow: document.getElementById('hud-relics'),
-  btnDeck: document.getElementById('btn-deck'),
-  btnMap: document.getElementById('btn-map'),
-  btnMute: document.getElementById('btn-mute'),
-  btnHelp: document.getElementById('btn-help'),
-  screenTitle: document.getElementById('screen-title'),
-  screenCombat: document.getElementById('screen-combat'),
-  screenMap: document.getElementById('screen-map'),
-  screenReward: document.getElementById('screen-reward'),
-  screenRest: document.getElementById('screen-rest'),
-  screenMarket: document.getElementById('screen-market'),
-  screenEvent: document.getElementById('screen-event'),
-  screenEnd: document.getElementById('screen-end'),
-  titleSeedTag: document.getElementById('title-seed-tag'),
-  btnStartRun: document.getElementById('btn-start-run'),
-  actorsLayer: document.getElementById('combat-actors-layer'),
-  flowBadge: document.getElementById('flow-badge'),
-  energyText: document.getElementById('energy-text'),
-  drawCount: document.getElementById('draw-count'),
-  discardCount: document.getElementById('discard-count'),
-  exhaustCount: document.getElementById('exhaust-count'),
-  handFan: document.getElementById('hand-fan'),
-  btnDrawPile: document.getElementById('btn-draw-pile'),
-  btnDiscardPile: document.getElementById('btn-discard-pile'),
-  btnExhaustPile: document.getElementById('btn-exhaust-pile'),
-  btnEndTurn: document.getElementById('btn-end-turn'),
-  mapSubtitle: document.getElementById('map-subtitle'),
-  mapActsBar: document.getElementById('map-acts-bar'),
-  mapLines: document.getElementById('map-lines'),
-  mapNodes: document.getElementById('map-nodes'),
-  rewardSummary: document.getElementById('reward-summary'),
-  draftCardsRow: document.getElementById('draft-cards-row'),
-  btnSkipReward: document.getElementById('btn-skip-reward'),
-  restChoices: document.getElementById('rest-choices'),
-  upgradePicker: document.getElementById('upgrade-picker'),
-  upgradeGrid: document.getElementById('upgrade-grid'),
-  marketGoldPill: document.getElementById('market-gold-pill'),
-  marketShelves: document.getElementById('market-shelves'),
-  btnLeaveMarket: document.getElementById('btn-leave-market'),
-  eventTitle: document.getElementById('event-title'),
-  eventBody: document.getElementById('event-body'),
-  eventChoices: document.getElementById('event-choices'),
-  endPanel: document.getElementById('end-panel'),
-  overlayModal: document.getElementById('overlay-modal'),
-  overlayTitle: document.getElementById('overlay-title'),
-  overlayBody: document.getElementById('overlay-body'),
-  btnCloseOverlay: document.getElementById('btn-close-overlay'),
+  canvas: $('stage-canvas'), topHud: $('top-hud'), heroTag: $('hud-hero-tag'),
+  hpText: $('hud-hp-text'), goldText: $('hud-gold-text'), floorText: $('hud-floor-text'),
+  deckCount: $('hud-deck-count'), potionsRow: $('hud-potions'), relicsRow: $('hud-relics'),
+  btnDeck: $('btn-deck'), btnMap: $('btn-map'), btnMute: $('btn-mute'), btnHelp: $('btn-help'),
+  screenTitle: $('screen-title'), screenCombat: $('screen-combat'), screenMap: $('screen-map'),
+  screenReward: $('screen-reward'), screenRest: $('screen-rest'), screenMarket: $('screen-market'),
+  screenEvent: $('screen-event'), screenEnd: $('screen-end'), titleSeedTag: $('title-seed-tag'),
+  heroSelector: $('hero-selector'), btnAscDec: $('btn-asc-dec'), ascLabel: $('asc-label'),
+  btnAscInc: $('btn-asc-inc'), btnStartRun: $('btn-start-run'), btnResumeRun: $('btn-resume-run'),
+  actorsLayer: $('combat-actors-layer'), combatTicker: $('combat-ticker'), btnKilnSurge: $('btn-kiln-surge'),
+  energyText: $('energy-text'), drawCount: $('draw-count'), discardCount: $('discard-count'),
+  exhaustCount: $('exhaust-count'), handFan: $('hand-fan'), btnDrawPile: $('btn-draw-pile'),
+  btnDiscardPile: $('btn-discard-pile'), btnExhaustPile: $('btn-exhaust-pile'), btnEndTurn: $('btn-end-turn'),
+  mapSubtitle: $('map-subtitle'), mapActsBar: $('map-acts-bar'), mapLines: $('map-lines'), mapNodes: $('map-nodes'),
+  rewardSummary: $('reward-summary'), draftCardsRow: $('draft-cards-row'), btnSkipReward: $('btn-skip-reward'),
+  restChoices: $('rest-choices'), upgradePicker: $('upgrade-picker'), upgradeGrid: $('upgrade-grid'),
+  marketGoldPill: $('market-gold-pill'), marketShelves: $('market-shelves'), btnLeaveMarket: $('btn-leave-market'),
+  eventTitle: $('event-title'), eventBody: $('event-body'), eventChoices: $('event-choices'), endPanel: $('end-panel'),
+  overlayModal: $('overlay-modal'), overlayTitle: $('overlay-title'), overlayBody: $('overlay-body'),
+  btnCloseOverlay: $('btn-close-overlay'),
 };
 
 const stage = new StageRenderer(refs.canvas);
 const audio = new CourtAudio();
-let runState = createRunState(42);
-const uiState = { selectedCardIndex: -1, turnBusy: false, isShotMode: false };
+let selectedHeroId = 'mender';
+let selectedAscension = 0;
+let runState = createRunState(42, selectedHeroId, selectedAscension);
+const uiState = { selectedCardIndex: -1, turnBusy: false, isShotMode: false, finishedRecorded: false };
 
 function syncScreens() {
   const s = runState.screen;
@@ -107,14 +83,26 @@ function syncScreens() {
 
   renderTopHud(runState, refs, handlers);
 
-  if (s === 'title') refs.titleSeedTag.textContent = `Expedition Seed #${runState.seed}`;
-  else if (s === 'combat') renderCombatHud(runState, refs, uiState, handlers);
+  if (s === 'title') {
+    refs.titleSeedTag.textContent = `Expedition Seed #${runState.seed}`;
+    renderTitleControls(selectedHeroId, selectedAscension, Boolean(loadRunFromStorage()), refs, handlers);
+  } else if (s === 'combat') renderCombatHud(runState, refs, uiState, handlers);
   else if (s === 'map') renderMapScreen(runState, refs, handlers);
   else if (s === 'reward') renderRewardScreen(runState, refs, handlers);
   else if (s === 'rest') renderRestScreen(runState, refs, handlers);
   else if (s === 'market') renderMarketScreen(runState, refs, handlers);
   else if (s === 'event') renderEventScreen(runState, refs, handlers);
   else if (s === 'victory' || s === 'defeat') renderEndScreen(runState, refs, handlers);
+
+  if (!uiState.isShotMode) {
+    if ((s === 'victory' || s === 'defeat') && !uiState.finishedRecorded) {
+      uiState.finishedRecorded = true;
+      recordRunFinish(runState, computeRunScore(runState));
+    } else if (s !== 'title' && s !== 'victory' && s !== 'defeat') {
+      uiState.finishedRecorded = false;
+      saveRunToStorage(runState);
+    }
+  }
 }
 
 function buildMarketInventory() {
@@ -160,14 +148,12 @@ function openMapPreviewModal() {
 
 function openHelpModal() {
   refs.overlayTitle.textContent = 'How to Play — Kintsugi Court';
-  refs.overlayBody.innerHTML = `
-    <div class="help-list">
-      <div class="help-item"><strong>1. Crack &amp; Shatter</strong><br/>Attacks and fracture cards stack <em>Crack</em>. Reaching <strong>5 Crack</strong> triggers a golden <strong>Shatter</strong> burst for 10+ bonus damage!</div>
-      <div class="help-item"><strong>2. Block, Gild &amp; Phials</strong><br/><em>Block</em> shields this turn; <em>Gild</em> persists and retaliates. Click any <strong>Glaze Phial</strong> in the top bar during combat for instant tactical boosts.</div>
-      <div class="help-item"><strong>3. Controls</strong><br/>Click or press <strong>1–9</strong> for cards, <strong>← / →</strong> to switch target, <strong>E</strong> to End Turn, <strong>D</strong> for Deck, <strong>Esc</strong> to cancel.</div>
-      <div class="help-item"><strong>4. Ascend 3 Acts (15 Floors)</strong><br/>Navigate Skirmishes, Elites, Rest Kilns, Markets, and Curios to vanquish <strong>The Unfired Sovereign</strong> on Floor 15.</div>
-    </div>
-  `;
+  refs.overlayBody.innerHTML = '<div class="help-list">'
+    + '<div class="help-item"><strong>1. Crack, Shatter &amp; Kiln Surge</strong><br/>Attacks stack <em>Crack</em>; <strong>5 Crack</strong> triggers a <strong>Shatter</strong> burst. Build <strong>100% Kiln Surge</strong> and press <strong>[S]</strong> for +1 Energy, +6 Block, and +2 Crack ALL!</div>'
+    + '<div class="help-item"><strong>2. Heroes, Ascension &amp; Phials</strong><br/>Choose <strong>3 Heroes</strong> &amp; <strong>Ascension 0–5</strong> on the Title plaque. Click <strong>Glaze Phials</strong> in the top bar during combat.</div>'
+    + '<div class="help-item"><strong>3. Controls</strong><br/>Click or press <strong>1–9</strong> for cards, <strong>← / →</strong> to switch target, <strong>S</strong> for Surge, <strong>E</strong> to End Turn, <strong>D</strong> for Deck, <strong>Esc</strong> to cancel.</div>'
+    + '<div class="help-item"><strong>4. Conquer 3 Acts (15 Floors)</strong><br/>Defeat Act Bosses on <strong>F5</strong>, <strong>F10</strong>, and <strong>The Unfired Sovereign</strong> on <strong>F15</strong>. Active runs auto-save locally.</div>'
+    + '</div>';
   refs.overlayModal.classList.remove('hidden');
 }
 
@@ -176,8 +162,8 @@ function resolveVictoryIfWon() {
   if (!combat || combat.outcome !== 'victory') return;
   audio.playVictory();
   setTimeout(() => {
-    if (combat.isBoss) runState.screen = 'victory';
-    else { runState.reward = buildRewardOffer(runState, combat.isElite); runState.screen = 'reward'; }
+    if (combat.isFinalBoss) runState.screen = 'victory';
+    else { runState.reward = buildRewardOffer(runState, combat.isElite || combat.isBoss); runState.screen = 'reward'; }
     syncScreens();
   }, 520);
 }
@@ -195,6 +181,11 @@ function handleAfterCardPlayed(res) {
 
 const handlers = {
   isMuted: () => audio.muted,
+  onSelectHero(id) {
+    selectedHeroId = id;
+    runState = createRunState(runState.seed, selectedHeroId, selectedAscension);
+    syncScreens();
+  },
   onUsePotion(slotIdx) {
     if (!runState.combat || runState.combat.outcome) return;
     const res = usePotion(runState.combat, runState, slotIdx);
@@ -304,14 +295,51 @@ const handlers = {
   },
   onNewRun() {
     const nextSeed = ((runState.seed * 1664525 + 1013904223) >>> 0) % 9999 || 101;
-    runState = createRunState(nextSeed);
+    uiState.finishedRecorded = false;
+    runState = createRunState(nextSeed, selectedHeroId, selectedAscension);
     runState.screen = 'map';
     uiState.selectedCardIndex = -1;
     syncScreens();
   },
 };
 
-refs.btnStartRun.addEventListener('click', () => { audio.unlock(); runState.screen = 'map'; syncScreens(); });
+refs.btnAscDec.addEventListener('click', () => {
+  selectedAscension = Math.max(0, selectedAscension - 1);
+  runState = createRunState(runState.seed, selectedHeroId, selectedAscension);
+  syncScreens();
+});
+refs.btnAscInc.addEventListener('click', () => {
+  selectedAscension = Math.min(5, selectedAscension + 1);
+  runState = createRunState(runState.seed, selectedHeroId, selectedAscension);
+  syncScreens();
+});
+refs.btnStartRun.addEventListener('click', () => {
+  audio.unlock();
+  uiState.finishedRecorded = false;
+  runState = createRunState(runState.seed, selectedHeroId, selectedAscension);
+  runState.screen = 'map';
+  syncScreens();
+});
+refs.btnResumeRun.addEventListener('click', () => {
+  const snap = loadRunFromStorage();
+  if (!snap) return;
+  audio.unlock();
+  uiState.finishedRecorded = false;
+  runState = hydrateRunState(snap);
+  selectedHeroId = runState.heroId;
+  selectedAscension = runState.ascension;
+  syncScreens();
+});
+refs.btnKilnSurge.addEventListener('click', () => {
+  if (!runState.combat || runState.combat.outcome || uiState.turnBusy) return;
+  const res = triggerKilnSurge(runState.combat, runState);
+  if (!res.triggered) return;
+  stage.triggerFx(res.fxEvents, runState.combat.enemies.length);
+  if (res.fxEvents.some((e) => e.kind === 'shatter')) audio.playShatter();
+  else audio.playBlock();
+  resolveVictoryIfWon();
+  syncScreens();
+});
 refs.btnEndTurn.addEventListener('click', () => {
   if (!runState.combat || runState.combat.outcome || uiState.turnBusy) return;
   audio.playTurnEnd();
@@ -343,6 +371,7 @@ window.addEventListener('keydown', (evt) => {
   if (runState.screen !== 'combat' || !runState.combat || runState.combat.outcome) return;
 
   if (evt.key === 'e' || evt.key === 'E') refs.btnEndTurn.click();
+  else if (evt.key === 's' || evt.key === 'S') refs.btnKilnSurge.click();
   else if (evt.key === 'Escape') { uiState.selectedCardIndex = -1; syncScreens(); }
   else if (evt.key === 'ArrowRight' || evt.key === 'ArrowLeft' || evt.key === 'Tab') {
     evt.preventDefault();
@@ -377,7 +406,7 @@ async function bootstrap() {
     return;
   }
 
-  runState = createRunState(seedParam);
+  runState = createRunState(seedParam, selectedHeroId, selectedAscension);
   syncScreens();
 
   let lastTs = performance.now();

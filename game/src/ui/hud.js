@@ -1,12 +1,21 @@
-// DOM UI rendering for Top HUD, Glaze Phials, Ornate Cards, Enemy Intents, 3-Act Map, and Summary.
+// DOM UI rendering for Title Hero/Ascension, Top HUD, Incoming Forecast, Surge, Ornate Cards, Map, and Summary.
 
-import { computeAttackDamage } from '../combat/resolver.js';
-import { getCardSpec } from '../data/cards.js';
+import { computeAttackDamage, computeIncomingForecast } from '../combat/resolver.js';
+import { describeCardSpec, getCardSpec } from '../data/cards.js';
+import { getHeroById, HERO_CATALOG, HERO_ORDER } from '../data/heroes.js';
 import { POTION_CATALOG } from '../data/potions.js';
-import { RELIC_CATALOG } from '../data/relics.js';
+import { getRelicCounter, RELIC_CATALOG } from '../data/relics.js';
 import { computeRunScore } from '../engine/state.js';
 import { ACT_BANDS, getReachableNodeIds, ROOM_META } from '../map/generator.js';
 import { getEnemyAnchors, getHeroAnchor, STAGE_HEIGHT, STAGE_WIDTH } from '../render/stage.js';
+
+const mk = (tag, cls = '', html = '') => {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (html) el.innerHTML = html;
+  if (tag === 'button') el.type = 'button';
+  return el;
+};
 
 function relicSvg(glyph, color) {
   const paths = {
@@ -41,35 +50,23 @@ function formatCardKeywords(text) {
 
 export function createCardElement(card, { combat = null, handIndex = -1, totalHand = 1, selected = false, playable = true, showKey = false } = {}) {
   const spec = getCardSpec(card);
-  const el = document.createElement('button');
-  el.type = 'button';
-  el.className = `game-card card-${spec.type}${card.upgraded ? ' is-upgraded' : ''}${selected ? ' is-selected' : ''}${!playable ? ' is-unplayable' : ''}`;
-
+  const el = mk('button', `game-card card-${spec.type}${card.upgraded ? ' is-upgraded' : ''}${selected ? ' is-selected' : ''}${!playable ? ' is-unplayable' : ''}`);
   if (handIndex >= 0 && totalHand > 1) {
-    const mid = (totalHand - 1) / 2;
-    const offset = handIndex - mid;
+    const offset = handIndex - (totalHand - 1) / 2;
     el.style.setProperty('--fan-rot', `${(offset * 1.6).toFixed(2)}deg`);
-    el.style.setProperty('--fan-y', `${Math.round(Math.abs(offset) * 3.2)}px`);
+    el.style.setProperty('--fan-y', `${Math.round(Math.abs(offset) * 3.0)}px`);
   }
-
   let dmgText = String(spec.damage || 0);
   if (combat && (spec.type === 'attack' || spec.damageFromArmor)) {
-    const target = combat.enemies[combat.selectedTargetIndex] || combat.enemies[0];
-    dmgText = `<strong>${computeAttackDamage(spec, combat, target)}</strong>`;
-  } else if (spec.damage) {
-    dmgText = `<strong>${spec.damage}</strong>`;
-  }
+    dmgText = `<strong>${computeAttackDamage(spec, combat, combat.enemies[combat.selectedTargetIndex] || combat.enemies[0])}</strong>`;
+  } else if (spec.damage) dmgText = `<strong>${spec.damage}</strong>`;
 
-  const bodyHtml = formatCardKeywords(spec.describe(spec, dmgText));
-
-  el.innerHTML = `
-    <span class="card-cost-gem">${spec.cost}</span>
-    ${showKey ? `<span class="card-key-num">${handIndex + 1}</span>` : ''}
-    <div class="card-header"><div class="card-title">${spec.displayName}</div></div>
-    <div class="card-art-frame"><img src="./assets/${spec.art}.webp" alt="" /></div>
-    <div class="card-type-line">${spec.rarity === 'starter' ? spec.type : `${spec.rarity} ${spec.type}`}</div>
-    <div class="card-body"><div>${bodyHtml}</div></div>
-  `;
+  el.innerHTML = `<span class="card-cost-gem">${spec.cost}</span>`
+    + (showKey ? `<span class="card-key-num">${handIndex + 1}</span>` : '')
+    + `<div class="card-header"><div class="card-title">${spec.displayName}</div></div>`
+    + `<div class="card-art-frame"><img src="./assets/${spec.art}.webp" alt="" /></div>`
+    + `<div class="card-type-line">${spec.rarity === 'starter' ? spec.type : `${spec.rarity} ${spec.type}`}</div>`
+    + `<div class="card-body"><div>${formatCardKeywords(describeCardSpec(spec, dmgText))}</div></div>`;
   return el;
 }
 
@@ -84,29 +81,37 @@ export function formatIntentBadge(intent) {
   return { text: `🛡 ${intent.block || 0} · ✦ Buff`, cls: 'intent-buff' };
 }
 
+export function renderTitleControls(selectedHeroId, ascension, hasSavedRun, refs, handlers) {
+  refs.heroSelector.innerHTML = '';
+  for (const id of HERO_ORDER) {
+    const h = HERO_CATALOG[id];
+    const btn = mk('button', `hero-card${id === selectedHeroId ? ' is-active' : ''}`, `<strong>${h.name} · ${h.maxHp} HP</strong><small>${h.passiveLabel}</small>`);
+    btn.addEventListener('click', () => handlers.onSelectHero(id));
+    refs.heroSelector.appendChild(btn);
+  }
+  refs.ascLabel.textContent = `Ascension ${ascension}`;
+  refs.btnResumeRun.classList.toggle('hidden', !hasSavedRun);
+}
+
 export function renderTopHud(runState, refs, handlers) {
   const showHud = runState.screen !== 'title';
   refs.topHud.classList.toggle('hidden', !showHud);
   if (!showHud) return;
 
+  const hero = getHeroById(runState.heroId);
+  refs.heroTag.textContent = `${hero.shortName} · Asc ${runState.ascension}`;
   refs.hpText.textContent = `${runState.hp} / ${runState.maxHp}`;
   refs.goldText.textContent = `${runState.gold}`;
-  refs.floorText.textContent = `Floor ${Math.max(1, runState.floor)} / ${runState.totalFloors}`;
+  refs.floorText.textContent = `F${Math.max(1, runState.floor)} / ${runState.totalFloors}`;
   refs.deckCount.textContent = `${runState.deck.length}`;
 
   refs.potionsRow.innerHTML = '';
   for (let i = 0; i < runState.potions.length; i += 1) {
-    const pid = runState.potions[i];
-    const p = pid ? POTION_CATALOG[pid] : null;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `potion-btn${p ? '' : ' is-empty'}`;
-    btn.title = p ? `${p.name}: ${p.desc} (Click in combat to drink)` : 'Empty Glaze Phial Slot';
+    const pid = runState.potions[i], p = pid ? POTION_CATALOG[pid] : null;
+    const btn = mk('button', `potion-btn${p ? '' : ' is-empty'}`, p ? potionSvg(p.color) : potionSvg('#51648c'));
+    btn.title = p ? `${p.name}: ${p.desc}` : 'Empty Glaze Phial Slot';
     btn.disabled = !p || runState.screen !== 'combat';
-    btn.innerHTML = p ? potionSvg(p.color) : potionSvg('#51648c');
-    if (p && runState.screen === 'combat') {
-      btn.addEventListener('click', () => handlers.onUsePotion(i));
-    }
+    if (p && runState.screen === 'combat') btn.addEventListener('click', () => handlers.onUsePotion(i));
     refs.potionsRow.appendChild(btn);
   }
 
@@ -114,10 +119,9 @@ export function renderTopHud(runState, refs, handlers) {
   for (const relicId of runState.relics) {
     const relic = RELIC_CATALOG[relicId];
     if (!relic) continue;
-    const pill = document.createElement('div');
-    pill.className = 'relic-pill';
+    const counter = runState.screen === 'combat' ? getRelicCounter(relicId, runState.combat) : null;
+    const pill = mk('div', 'relic-pill', `${relicSvg(relic.glyph, relic.color)}${counter ? `<span class="relic-count-tag">${counter}</span>` : ''}`);
     pill.title = `${relic.name}: ${relic.desc}`;
-    pill.innerHTML = relicSvg(relic.glyph, relic.color);
     refs.relicsRow.appendChild(pill);
   }
 
@@ -129,33 +133,33 @@ export function renderCombatHud(runState, refs, uiState, handlers) {
   const combat = runState.combat;
   if (!combat) return;
 
+  const hero = getHeroById(runState.heroId);
   refs.energyText.textContent = `${combat.energy}/${combat.maxEnergy}`;
   refs.drawCount.textContent = `${combat.drawPile.length}`;
   refs.discardCount.textContent = `${combat.discardPile.length}`;
   refs.exhaustCount.textContent = `${combat.exhaustPile.length}`;
-  refs.flowBadge.textContent = `FLOW ${combat.cardsPlayedThisTurn} / 3`;
+  refs.combatTicker.textContent = `Turn ${combat.turn} · Flow ${combat.cardsPlayedThisTurn}/3 · Surge ${combat.surge}%`;
+
+  const surgeReady = combat.surge >= 100 && !combat.outcome;
+  refs.btnKilnSurge.textContent = surgeReady ? '✦ SURGE READY!' : `SURGE ${combat.surge}%`;
+  refs.btnKilnSurge.classList.toggle('is-ready', surgeReady);
+  refs.btnKilnSurge.disabled = !surgeReady;
 
   refs.actorsLayer.innerHTML = '';
   const heroPos = getHeroAnchor();
-  const heroHud = document.createElement('div');
-  heroHud.className = 'actor-hud hero-hud';
+  const fc = computeIncomingForecast(combat);
+  const fcText = fc.totalIncoming === 0 ? '✦ No Attack Incoming'
+    : fc.netHpLoss === 0 ? `🛡 Guarded (${fc.totalIncoming} blocked)`
+    : `⚠ In ${fc.totalIncoming} · Guard ${fc.blocked} · -${fc.netHpLoss} HP`;
+
+  const heroHud = mk('div', 'actor-hud hero-hud');
   heroHud.style.left = `${(heroPos.x / STAGE_WIDTH) * 100}%`;
-  heroHud.style.top = `${((heroPos.y + 4) / STAGE_HEIGHT) * 100}%`;
+  heroHud.style.top = `${((heroPos.y - 16) / STAGE_HEIGHT) * 100}%`;
   const heroHpPct = Math.max(0, Math.min(100, (runState.hp / runState.maxHp) * 100));
-  heroHud.innerHTML = `
-    <div class="actor-plate">
-      <div class="actor-name-row"><span>Master Mender</span><span>Turn ${combat.turn}</span></div>
-      <div class="hp-track">
-        <div class="hp-fill hero-fill" style="width:${heroHpPct}%"></div>
-        <div class="hp-label">${runState.hp} / ${runState.maxHp}</div>
-      </div>
-      <div class="status-row">
-        ${combat.playerBlock > 0 ? `<span class="status-chip chip-block">🛡 ${combat.playerBlock}</span>` : ''}
-        ${combat.playerGild > 0 ? `<span class="status-chip chip-gild">✦ Gild ${combat.playerGild}</span>` : ''}
-        ${combat.playerTemper > 0 ? `<span class="status-chip chip-temper">🔥 Temper +${combat.playerTemper}</span>` : ''}
-      </div>
-    </div>
-  `;
+  heroHud.innerHTML = `<div class="forecast-pill${fc.netHpLoss === 0 ? ' is-safe' : ''}">${fcText}</div>`
+    + `<div class="actor-plate"><div class="actor-name-row"><span>${hero.name}</span><span>Turn ${combat.turn}</span></div>`
+    + `<div class="hp-track"><div class="hp-fill hero-fill" style="width:${heroHpPct}%"></div><div class="hp-label">${runState.hp} / ${runState.maxHp}</div></div>`
+    + `<div class="status-row">${combat.playerBlock > 0 ? `<span class="status-chip chip-block">🛡 ${combat.playerBlock}</span>` : ''}${combat.playerGild > 0 ? `<span class="status-chip chip-gild">✦ Gild ${combat.playerGild}</span>` : ''}${combat.playerTemper > 0 ? `<span class="status-chip chip-temper">🔥 Temper +${combat.playerTemper}</span>` : ''}</div></div>`;
   refs.actorsLayer.appendChild(heroHud);
 
   const anchors = getEnemyAnchors(combat.enemies.length);
@@ -163,52 +167,27 @@ export function renderCombatHud(runState, refs, uiState, handlers) {
   for (let i = 0; i < combat.enemies.length; i += 1) {
     const enemy = combat.enemies[i];
     if (enemy.hp <= 0) continue;
-    const pos = anchors[i];
-    const spritePx = Math.round(spriteBase * enemy.scale);
-    const topPx = Math.max(60, pos.y - spritePx - 36);
-    const badge = formatIntentBadge(enemy.intent);
-    const hpPct = Math.max(0, Math.min(100, (enemy.hp / enemy.maxHp) * 100));
+    const pos = anchors[i], spritePx = Math.round(spriteBase * enemy.scale), topPx = Math.max(60, pos.y - spritePx - 34);
+    const badge = formatIntentBadge(enemy.intent), hpPct = Math.max(0, Math.min(100, (enemy.hp / enemy.maxHp) * 100));
     const isTargeted = i === combat.selectedTargetIndex;
-
-    const wrap = document.createElement('div');
-    wrap.className = `actor-hud enemy-hud${isTargeted ? ' is-targeted' : ''}`;
+    const barTopOffset = Math.max(118, Math.round(pos.y - topPx - (isTargeted ? 50 : 28)));
+    const wrap = mk('div', `actor-hud enemy-hud${isTargeted ? ' is-targeted' : ''}`);
     wrap.style.left = `${(pos.x / STAGE_WIDTH) * 100}%`;
     wrap.style.top = `${(topPx / STAGE_HEIGHT) * 100}%`;
-    wrap.title = enemy.intent ? `${enemy.intent.label}` : enemy.name;
-
-    const barTopOffset = Math.max(120, Math.round(pos.y - topPx - (isTargeted ? 52 : 30)));
-    wrap.innerHTML = `
-      <div class="intent-badge ${badge.cls}">${badge.text}</div>
-      ${isTargeted ? '<div class="target-ring-tag">TARGET</div>' : ''}
-      <div class="actor-plate" style="margin-top:${barTopOffset}px">
-        <div class="actor-name-row">
-          <span>${enemy.name}</span>
-          ${enemy.isBoss && enemy.phase === 2 ? '<span style="color:#ffe285">Phase II</span>' : ''}
-        </div>
-        <div class="hp-track">
-          <div class="hp-fill" style="width:${hpPct}%"></div>
-          <div class="hp-label">${enemy.hp} / ${enemy.maxHp}</div>
-        </div>
-        <div class="status-row">
-          ${enemy.block > 0 ? `<span class="status-chip chip-block">🛡 ${enemy.block}</span>` : ''}
-          ${enemy.crack > 0 ? `<span class="status-chip chip-crack">⚡ Crack ${enemy.crack}/5</span>` : ''}
-          ${enemy.temper !== 0 ? `<span class="status-chip chip-temper">Temper ${enemy.temper > 0 ? `+${enemy.temper}` : enemy.temper}</span>` : ''}
-        </div>
-      </div>
-    `;
+    wrap.title = enemy.intent ? enemy.intent.label : enemy.name;
+    wrap.innerHTML = `<div class="intent-badge ${badge.cls}">${badge.text}</div>`
+      + (isTargeted ? '<div class="target-ring-tag">TARGET</div>' : '')
+      + `<div class="actor-plate" style="margin-top:${barTopOffset}px"><div class="actor-name-row"><span>${enemy.name}</span>${enemy.isBoss && enemy.phase === 2 ? '<span style="color:#ffe285">Phase II</span>' : ''}</div>`
+      + `<div class="hp-track"><div class="hp-fill" style="width:${hpPct}%"></div><div class="hp-label">${enemy.hp} / ${enemy.maxHp}</div></div>`
+      + `<div class="status-row">${enemy.block > 0 ? `<span class="status-chip chip-block">🛡 ${enemy.block}</span>` : ''}${enemy.crack > 0 ? `<span class="status-chip chip-crack">⚡ Crack ${enemy.crack}/5</span>` : ''}${enemy.temper !== 0 ? `<span class="status-chip chip-temper">Temper ${enemy.temper > 0 ? `+${enemy.temper}` : enemy.temper}</span>` : ''}</div></div>`;
     wrap.addEventListener('click', () => handlers.onSelectTarget(i));
     refs.actorsLayer.appendChild(wrap);
   }
 
   refs.handFan.innerHTML = '';
   for (let i = 0; i < combat.hand.length; i += 1) {
-    const card = combat.hand[i];
-    const spec = getCardSpec(card);
-    const playable = combat.energy >= spec.cost && !combat.outcome;
-    const cardEl = createCardElement(card, {
-      combat, handIndex: i, totalHand: combat.hand.length,
-      selected: uiState.selectedCardIndex === i, playable, showKey: true,
-    });
+    const card = combat.hand[i], playable = combat.energy >= getCardSpec(card).cost && !combat.outcome;
+    const cardEl = createCardElement(card, { combat, handIndex: i, totalHand: combat.hand.length, selected: uiState.selectedCardIndex === i, playable, showKey: true });
     cardEl.addEventListener('mouseenter', () => handlers.onHoverCard(i));
     cardEl.addEventListener('click', () => handlers.onClickCard(i));
     refs.handFan.appendChild(cardEl);
@@ -216,36 +195,22 @@ export function renderCombatHud(runState, refs, uiState, handlers) {
 }
 
 export function renderMapScreen(runState, refs, handlers) {
-  const map = runState.map;
-  const reachable = new Set(getReachableNodeIds(map));
-  const visited = new Set(map.visitedIds);
-
-  refs.mapSubtitle.textContent =
-    map.currentFloor === 0
-      ? 'Select an opening Chamber on Floor 1 to begin your 3-Act ascent.'
-      : `Floor ${map.currentFloor} cleared. Choose your next Chamber toward The Unfired Sovereign.`;
-
+  const map = runState.map, reachable = new Set(getReachableNodeIds(map)), visited = new Set(map.visitedIds);
+  refs.mapSubtitle.textContent = map.currentFloor === 0
+    ? 'Select an opening Chamber on Floor 1 to begin your 3-Act ascent.'
+    : `Floor ${map.currentFloor} cleared. Choose your next Chamber toward The Unfired Sovereign.`;
   refs.mapActsBar.innerHTML = ACT_BANDS.map((b) => `<div class="act-band">${b.name} (F${b.from}–F${b.to})</div>`).join('');
 
-  const W = 1160;
-  const H = 400;
-  const svgLines = [];
+  const W = 1160, H = 400, svgLines = [];
   for (const row of map.floors) {
     for (const node of row) {
-      const x1 = node.xFrac * W;
-      const y1 = node.yFrac * H;
+      const x1 = node.xFrac * W, y1 = node.yFrac * H;
       for (const nextId of node.next) {
         const dest = map.nodes[nextId];
         if (!dest) continue;
-        const x2 = dest.xFrac * W;
-        const y2 = dest.yFrac * H;
+        const x2 = dest.xFrac * W, y2 = dest.yFrac * H, cx = (x1 + x2) * 0.5;
         const isLit = visited.has(node.id) && (visited.has(dest.id) || reachable.has(dest.id));
-        const cx = (x1 + x2) * 0.5;
-        svgLines.push(
-          `<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${cx.toFixed(1)} ${y1.toFixed(1)}, ${cx.toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="${
-            isLit ? '#c8422b' : '#41557c'
-          }" stroke-width="${isLit ? 4 : 2.2}" stroke-dasharray="${isLit ? 'none' : '6 6'}" opacity="${isLit ? 0.94 : 0.48}"/>`
-        );
+        svgLines.push(`<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${cx.toFixed(1)} ${y1.toFixed(1)}, ${cx.toFixed(1)} ${y2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="${isLit ? '#c8422b' : '#41557c'}" stroke-width="${isLit ? 4 : 2.2}" stroke-dasharray="${isLit ? 'none' : '6 6'}" opacity="${isLit ? 0.94 : 0.48}"/>`);
       }
     }
   }
@@ -255,22 +220,12 @@ export function renderMapScreen(runState, refs, handlers) {
   for (const row of map.floors) {
     for (const node of row) {
       const meta = ROOM_META[node.type] || ROOM_META.combat;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      const isReachable = reachable.has(node.id);
-      const isVisited = visited.has(node.id);
-      const isCurrent = map.currentNodeId === node.id;
-      btn.className = `map-node${isVisited ? ' is-visited' : ''}${isCurrent ? ' is-current' : ''}${
-        isReachable ? ' is-reachable' : ''
-      }${node.type === 'boss' ? ' is-boss' : ''}`;
-      btn.style.left = `${node.xFrac * 100}%`;
-      btn.style.top = `${node.yFrac * 100}%`;
-      btn.style.borderColor = isReachable ? '#c8422b' : meta.color;
-      btn.disabled = !isReachable;
+      const isReachable = reachable.has(node.id), isVisited = visited.has(node.id), isCurrent = map.currentNodeId === node.id;
+      const btn = mk('button', `map-node${isVisited ? ' is-visited' : ''}${isCurrent ? ' is-current' : ''}${isReachable ? ' is-reachable' : ''}${node.type === 'boss' ? ' is-boss' : ''}`);
+      btn.style.left = `${node.xFrac * 100}%`; btn.style.top = `${node.yFrac * 100}%`;
+      btn.style.borderColor = isReachable ? '#c8422b' : meta.color; btn.disabled = !isReachable;
       btn.title = `Floor ${node.floor}: ${meta.label}`;
-      btn.innerHTML = node.type === 'boss'
-        ? `<img src="./assets/boss-sovereign.webp" alt="Boss" /><span class="map-floor-num">F${node.floor}</span>`
-        : `<span>${meta.icon}</span><span class="map-floor-num">F${node.floor}</span>`;
+      btn.innerHTML = node.floor === 15 ? `<img src="./assets/boss-sovereign.webp" alt="Final Boss" /><span class="map-floor-num">F15</span>` : `<span>${meta.icon}</span><span class="map-floor-num">F${node.floor}</span>`;
       if (isReachable) btn.addEventListener('click', () => handlers.onPickRoom(node.id));
       refs.mapNodes.appendChild(btn);
     }
@@ -280,64 +235,37 @@ export function renderMapScreen(runState, refs, handlers) {
 export function renderRewardScreen(runState, refs, handlers) {
   const reward = runState.reward;
   if (!reward) return;
-
-  refs.rewardSummary.innerHTML = `
-    <div class="reward-pill">◈ +${reward.gold} Gold Claimed</div>
-    ${reward.relicId ? `<div class="reward-pill">${relicSvg(RELIC_CATALOG[reward.relicId].glyph, RELIC_CATALOG[reward.relicId].color)} Relic: ${RELIC_CATALOG[reward.relicId].name}</div>` : ''}
-    ${reward.potionId ? `<div class="reward-pill">${potionSvg(POTION_CATALOG[reward.potionId].color)} Phial: ${POTION_CATALOG[reward.potionId].name}</div>` : ''}
-  `;
-
+  refs.rewardSummary.innerHTML = `<div class="reward-pill">◈ +${reward.gold} Gold Claimed</div>`
+    + (reward.relicId ? `<div class="reward-pill">${relicSvg(RELIC_CATALOG[reward.relicId].glyph, RELIC_CATALOG[reward.relicId].color)} Relic: ${RELIC_CATALOG[reward.relicId].name}</div>` : '')
+    + (reward.potionId ? `<div class="reward-pill">${potionSvg(POTION_CATALOG[reward.potionId].color)} Phial: ${POTION_CATALOG[reward.potionId].name}</div>` : '');
   refs.draftCardsRow.innerHTML = '';
   for (let i = 0; i < reward.cards.length; i += 1) {
-    const card = reward.cards[i];
-    const wrap = document.createElement('div');
-    wrap.className = 'draft-card-wrap';
-    const cardEl = createCardElement(card, { playable: !reward.picked });
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'btn-primary';
-    btn.style.fontSize = '15px';
-    btn.style.padding = '8px 18px';
-    btn.textContent = reward.picked ? 'Claimed' : 'Draft Card';
-    btn.disabled = reward.picked;
+    const wrap = mk('div', 'draft-card-wrap');
+    const cardEl = createCardElement(reward.cards[i], { playable: !reward.picked });
+    const btn = mk('button', 'btn-primary');
+    btn.style.fontSize = '15px'; btn.style.padding = '8px 18px';
+    btn.textContent = reward.picked ? 'Claimed' : 'Draft Card'; btn.disabled = reward.picked;
     const pick = () => handlers.onDraftCard(i);
-    cardEl.addEventListener('click', pick);
-    btn.addEventListener('click', pick);
-    wrap.appendChild(cardEl);
-    wrap.appendChild(btn);
-    refs.draftCardsRow.appendChild(wrap);
+    cardEl.addEventListener('click', pick); btn.addEventListener('click', pick);
+    wrap.append(cardEl, btn); refs.draftCardsRow.appendChild(wrap);
   }
 }
 
 export function renderRestScreen(runState, refs, handlers) {
-  const healAmt = Math.max(12, Math.round(runState.maxHp * 0.3));
-  const upgradable = runState.deck.filter((c) => !c.upgraded);
-
+  const healAmt = Math.max(12, Math.round(runState.maxHp * 0.3)), upgradable = runState.deck.filter((c) => !c.upgraded);
   refs.restChoices.innerHTML = '';
-  const mendBtn = document.createElement('button');
-  mendBtn.type = 'button';
-  mendBtn.className = 'choice-tile';
-  mendBtn.innerHTML = `<strong>Mend Porcelain (+${healAmt} HP)</strong><span>Restore ${healAmt} HP (${runState.hp}/${runState.maxHp}) and return to the Map.</span>`;
+  const mendBtn = mk('button', 'choice-tile', `<strong>Mend Porcelain (+${healAmt} HP)</strong><span>Restore ${healAmt} HP (${runState.hp}/${runState.maxHp}) and return to the Map.</span>`);
   mendBtn.addEventListener('click', handlers.onRestHeal);
-
-  const forgeBtn = document.createElement('button');
-  forgeBtn.type = 'button';
-  forgeBtn.className = 'choice-tile';
+  const forgeBtn = mk('button', 'choice-tile', `<strong>Gild-Forge a Card (+)</strong><span>Refire 1 card in molten gold (${upgradable.length} available).</span>`);
   forgeBtn.disabled = upgradable.length === 0;
-  forgeBtn.innerHTML = `<strong>Gild-Forge a Card (+)</strong><span>Refire 1 card in molten gold (${upgradable.length} available).</span>`;
   forgeBtn.addEventListener('click', () => refs.upgradePicker.classList.remove('hidden'));
-
-  refs.restChoices.appendChild(mendBtn);
-  refs.restChoices.appendChild(forgeBtn);
+  refs.restChoices.append(mendBtn, forgeBtn);
   refs.upgradePicker.classList.add('hidden');
   refs.upgradeGrid.innerHTML = '';
   for (const card of upgradable) {
-    const wrap = document.createElement('div');
-    wrap.className = 'market-item';
-    const el = createCardElement(card, { playable: true });
+    const wrap = mk('div', 'market-item'), el = createCardElement(card, { playable: true });
     el.addEventListener('click', () => handlers.onUpgradeCard(card.uid));
-    wrap.appendChild(el);
-    refs.upgradeGrid.appendChild(wrap);
+    wrap.appendChild(el); refs.upgradeGrid.appendChild(wrap);
   }
 }
 
@@ -346,129 +274,77 @@ export function renderMarketScreen(runState, refs, handlers) {
   if (!market) return;
   refs.marketGoldPill.textContent = `◈ ${runState.gold} Gold`;
   refs.marketShelves.innerHTML = '';
-
   for (let i = 0; i < market.cards.length; i += 1) {
     const offer = market.cards[i];
     if (offer.sold) continue;
-    const item = document.createElement('div');
-    item.className = 'market-item';
-    const el = createCardElement(offer.card, { playable: runState.gold >= offer.price });
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'price-btn';
-    btn.disabled = runState.gold < offer.price;
-    btn.textContent = `Buy · ${offer.price} Gold`;
+    const item = mk('div', 'market-item'), btn = mk('button', 'price-btn');
+    btn.disabled = runState.gold < offer.price; btn.textContent = `Buy · ${offer.price} Gold`;
     btn.addEventListener('click', () => handlers.onBuyMarketCard(i));
-    item.appendChild(el);
-    item.appendChild(btn);
+    item.append(createCardElement(offer.card, { playable: runState.gold >= offer.price }), btn);
     refs.marketShelves.appendChild(item);
   }
-
   for (let i = 0; i < market.relics.length; i += 1) {
     const offer = market.relics[i];
     if (offer.sold) continue;
-    const relic = RELIC_CATALOG[offer.relicId];
-    const tile = document.createElement('div');
-    tile.className = 'choice-tile';
+    const relic = RELIC_CATALOG[offer.relicId], tile = mk('div', 'choice-tile', `<strong>${relic.name}</strong><span>${relic.desc}</span>`);
     tile.style.width = '220px';
-    tile.innerHTML = `<strong>${relic.name}</strong><span>${relic.desc}</span>`;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'price-btn';
-    btn.style.marginTop = '10px';
-    btn.disabled = runState.gold < offer.price;
-    btn.textContent = `Claim Relic · ${offer.price} Gold`;
+    const btn = mk('button', 'price-btn');
+    btn.style.marginTop = '10px'; btn.disabled = runState.gold < offer.price; btn.textContent = `Claim Relic · ${offer.price} Gold`;
     btn.addEventListener('click', () => handlers.onBuyMarketRelic(i));
-    tile.appendChild(btn);
-    refs.marketShelves.appendChild(tile);
+    tile.appendChild(btn); refs.marketShelves.appendChild(tile);
   }
-
-  const purgeTile = document.createElement('div');
-  purgeTile.className = 'choice-tile';
+  const purgeTile = mk('div', 'choice-tile', '<strong>Purge Starter Card</strong><span>Remove 1 Brush Strike or Lacquer Ward from your deck.</span>');
   purgeTile.style.width = '220px';
-  purgeTile.innerHTML = `<strong>Purge Starter Card</strong><span>Remove 1 Brush Strike or Lacquer Ward from your deck.</span>`;
-  const purgeBtn = document.createElement('button');
-  purgeBtn.type = 'button';
-  purgeBtn.className = 'price-btn';
-  purgeBtn.style.marginTop = '10px';
-  purgeBtn.disabled = market.purged || runState.gold < 45;
+  const purgeBtn = mk('button', 'price-btn');
+  purgeBtn.style.marginTop = '10px'; purgeBtn.disabled = market.purged || runState.gold < 45;
   purgeBtn.textContent = market.purged ? 'Purged' : 'Purge · 45 Gold';
   purgeBtn.addEventListener('click', handlers.onPurgeStarter);
-  purgeTile.appendChild(purgeBtn);
-  refs.marketShelves.appendChild(purgeTile);
+  purgeTile.appendChild(purgeBtn); refs.marketShelves.appendChild(purgeTile);
 }
 
 export function renderEventScreen(runState, refs, handlers) {
   const evt = runState.activeEvent;
   if (!evt) return;
-  refs.eventTitle.textContent = evt.title;
-  refs.eventBody.textContent = evt.body;
-  refs.eventChoices.innerHTML = '';
-
+  refs.eventTitle.textContent = evt.title; refs.eventBody.textContent = evt.body; refs.eventChoices.innerHTML = '';
   for (let i = 0; i < evt.choices.length; i += 1) {
-    const c = evt.choices[i];
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'choice-tile';
+    const c = evt.choices[i], btn = mk('button', 'choice-tile', `<strong>${c.label}</strong><span>${c.detail}</span>`);
     btn.disabled = Boolean(c.requiresGold && runState.gold < c.requiresGold);
-    btn.innerHTML = `<strong>${c.label}</strong><span>${c.detail}</span>`;
     btn.addEventListener('click', () => handlers.onChooseEvent(i));
     refs.eventChoices.appendChild(btn);
   }
 }
 
 export function renderEndScreen(runState, refs, handlers) {
-  const victory = runState.stats.victorious;
-  const score = computeRunScore(runState);
-  const upgradedCount = runState.deck.filter((c) => c.upgraded).length;
-
-  refs.endPanel.innerHTML = `
-    <div class="end-crest">${victory ? 'CROWN MENDED · RUN COMPLETE' : 'PORCELAIN SHATTERED · RUN ENDED'}</div>
-    <h2 class="end-title">${victory ? 'The Unfired Sovereign Vanquished' : 'Fallen in the Kiln Chambers'}</h2>
-    <p class="panel-sub">${
-      victory
-        ? 'Your molten-gold craft held firm through all 15 chambers across 3 Acts.'
-        : `Reached Floor ${runState.floor} of ${runState.totalFloors} on Expedition Seed #${runState.seed}.`
-    }</p>
-    <div class="end-stats-grid">
-      <div class="end-stat-box"><div class="end-stat-val">${score}</div><div class="end-stat-label">Expedition Score</div></div>
-      <div class="end-stat-box"><div class="end-stat-val">${runState.floor} / ${runState.totalFloors}</div><div class="end-stat-label">Floors Cleared</div></div>
-      <div class="end-stat-box"><div class="end-stat-val">${runState.stats.enemiesDefeated}</div><div class="end-stat-label">Foes Vanquished</div></div>
-      <div class="end-stat-box"><div class="end-stat-val">${runState.stats.shattersTriggered}</div><div class="end-stat-label">Shatters Triggered</div></div>
-      <div class="end-stat-box"><div class="end-stat-val">${runState.hp} / ${runState.maxHp}</div><div class="end-stat-label">Remaining HP</div></div>
-      <div class="end-stat-box"><div class="end-stat-val">${runState.deck.length} (${upgradedCount}+)</div><div class="end-stat-label">Final Deck</div></div>
-      <div class="end-stat-box"><div class="end-stat-val">${runState.gold}</div><div class="end-stat-label">Gold Held</div></div>
-      <div class="end-stat-box"><div class="end-stat-val">${runState.stats.totalDamageDealt}</div><div class="end-stat-label">Damage Dealt</div></div>
-    </div>
-    <div class="end-mvp-wrap">
-      <div class="end-mvp-title">Signature Deck Artifacts</div>
-      <div class="end-cards-row" id="end-cards-row"></div>
-    </div>
-    <div class="end-relics-strip">
-      ${runState.relics.map((id) => `<span class="end-relic-chip">${RELIC_CATALOG[id]?.name || id}</span>`).join('')}
-    </div>
-    <button id="btn-new-run" class="btn-primary" type="button">Begin New Expedition</button>
-  `;
+  const victory = runState.stats.victorious, hero = getHeroById(runState.heroId);
+  const score = computeRunScore(runState), upgradedCount = runState.deck.filter((c) => c.upgraded).length;
+  refs.endPanel.innerHTML = `<div class="end-crest">${victory ? `ASCENSION ${runState.ascension} CLEARED · ${hero.name.toUpperCase()}` : 'PORCELAIN SHATTERED · RUN ENDED'}</div>`
+    + `<h2 class="end-title">${victory ? 'The Unfired Sovereign Vanquished' : 'Fallen in the Kiln Chambers'}</h2>`
+    + `<p class="panel-sub">${victory ? 'Your molten-gold craft held firm through all 15 chambers across 3 Acts.' : `Reached Floor ${runState.floor} of ${runState.totalFloors} on Seed #${runState.seed}.`}</p>`
+    + '<div class="end-stats-grid">'
+    + `<div class="end-stat-box"><div class="end-stat-val">${score}</div><div class="end-stat-label">Expedition Score</div></div>`
+    + `<div class="end-stat-box"><div class="end-stat-val">${runState.floor} / ${runState.totalFloors}</div><div class="end-stat-label">Floors Cleared</div></div>`
+    + `<div class="end-stat-box"><div class="end-stat-val">${runState.stats.enemiesDefeated}</div><div class="end-stat-label">Foes Vanquished</div></div>`
+    + `<div class="end-stat-box"><div class="end-stat-val">${runState.stats.shattersTriggered}</div><div class="end-stat-label">Shatters Triggered</div></div>`
+    + `<div class="end-stat-box"><div class="end-stat-val">${runState.hp} / ${runState.maxHp}</div><div class="end-stat-label">Remaining HP</div></div>`
+    + `<div class="end-stat-box"><div class="end-stat-val">${runState.deck.length} (${upgradedCount}+)</div><div class="end-stat-label">Final Deck</div></div>`
+    + `<div class="end-stat-box"><div class="end-stat-val">${runState.gold}</div><div class="end-stat-label">Gold Held</div></div>`
+    + `<div class="end-stat-box"><div class="end-stat-val">${runState.stats.totalDamageDealt}</div><div class="end-stat-label">Damage Dealt</div></div>`
+    + '</div>'
+    + '<div class="end-mvp-wrap"><div class="end-mvp-title">Signature Deck Artifacts</div><div class="end-cards-row" id="end-cards-row"></div></div>'
+    + `<div class="end-relics-strip">${runState.relics.map((id) => `<span class="end-relic-chip">${RELIC_CATALOG[id]?.name || id}</span>`).join('')}</div>`
+    + '<button id="btn-new-run" class="btn-primary" type="button">Begin New Expedition</button>';
 
   const mvpRow = refs.endPanel.querySelector('#end-cards-row');
   if (mvpRow) {
     const rankOrder = { rare: 3, uncommon: 2, common: 1, starter: 0 };
-    const sorted = [...runState.deck].sort(
-      (a, b) => (rankOrder[getCardSpec(b).rarity] + (b.upgraded ? 0.5 : 0)) - (rankOrder[getCardSpec(a).rarity] + (a.upgraded ? 0.5 : 0))
-    );
-    const picked = [];
+    const sorted = [...runState.deck].sort((a, b) => (rankOrder[getCardSpec(b).rarity] + (b.upgraded ? 0.5 : 0)) - (rankOrder[getCardSpec(a).rarity] + (a.upgraded ? 0.5 : 0)));
     const usedArts = new Set();
+    let count = 0;
     for (const c of sorted) {
       const art = getCardSpec(c).art;
-      if (!usedArts.has(art)) {
-        usedArts.add(art);
-        picked.push(c);
-      }
-      if (picked.length === 3) break;
+      if (!usedArts.has(art)) { usedArts.add(art); mvpRow.appendChild(createCardElement(c, { playable: true })); count += 1; }
+      if (count === 3) break;
     }
-    for (const c of picked) mvpRow.appendChild(createCardElement(c, { playable: true }));
   }
-
-  const btn = refs.endPanel.querySelector('#btn-new-run');
-  if (btn) btn.addEventListener('click', handlers.onNewRun);
+  refs.endPanel.querySelector('#btn-new-run')?.addEventListener('click', handlers.onNewRun);
 }

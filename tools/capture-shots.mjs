@@ -213,6 +213,20 @@ async function main() {
           if (topHud && topHud.scrollWidth > topHud.clientWidth + 1) {
             issues.push('Top HUD horizontal overflow');
           }
+          const forecast = document.querySelector('.forecast-pill');
+          if (forecast) {
+            const fr = forecast.getBoundingClientRect();
+            if (topHud) {
+              const hr = topHud.getBoundingClientRect();
+              if (fr.width > 0 && fr.top < hr.bottom) issues.push('Forecast pill overlaps top HUD');
+            }
+            for (const ib of document.querySelectorAll('.intent-badge')) {
+              const ir = ib.getBoundingClientRect();
+              if (fr.width > 0 && ir.width > 0 && fr.left < ir.right && fr.right > ir.left && fr.top < ir.bottom && fr.bottom > ir.top) {
+                issues.push('Forecast pill overlaps enemy intent badge');
+              }
+            }
+          }
           return {
             ready: Boolean(window.__KINTSUGI_READY),
             scrollW: doc.scrollWidth, clientW: doc.clientWidth,

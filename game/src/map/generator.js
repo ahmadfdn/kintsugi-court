@@ -1,4 +1,4 @@
-// 15-floor, 3-Act branching expedition DAG generator leading to The Unfired Sovereign.
+// 15-floor, 3-Act branching expedition DAG with Act Bosses on F5, F10, and F15.
 
 export const TOTAL_FLOORS = 15;
 
@@ -14,27 +14,24 @@ export const ROOM_META = {
   rest: { id: 'rest', label: 'Rest Kiln', icon: '🔥', color: '#2fa37e' },
   market: { id: 'market', label: 'Artisan Market', icon: '⚖', color: '#e5b84b' },
   curio: { id: 'curio', label: 'Curio Shrine', icon: '✦', color: '#8363c9' },
-  boss: { id: 'boss', label: 'Sovereign Throne', icon: '👑', color: '#c8422b' },
+  boss: { id: 'boss', label: 'Act Boss', icon: '👑', color: '#c8422b' },
 };
 
 function pickRoomType(floor, rng) {
-  if (floor === 1) return 'combat';
-  if (floor === 5 || floor === 10) return 'rest';
-  if (floor === 6 || floor === 12) return 'elite';
-  if (floor === 14) return 'rest';
-  if (floor === TOTAL_FLOORS) return 'boss';
-  if (floor === 4 || floor === 9 || floor === 13) return rng() < 0.6 ? 'market' : 'curio';
+  if (floor === 1 || floor === 6 || floor === 11) return 'combat';
+  if (floor === 4 || floor === 9 || floor === 14) return 'rest';
+  if (floor === 5 || floor === 10 || floor === TOTAL_FLOORS) return 'boss';
+  if (floor === 3 || floor === 8 || floor === 12) return rng() < 0.5 ? 'elite' : 'market';
   const roll = rng();
   if (roll < 0.45) return 'combat';
-  if (roll < 0.64) return 'curio';
-  if (roll < 0.80) return 'rest';
-  if (roll < 0.91) return 'market';
+  if (roll < 0.65) return 'curio';
+  if (roll < 0.82) return 'market';
   return 'elite';
 }
 
 export function generateExpeditionMap(rng) {
   const floors = [];
-  const laneCounts = [2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2, 1];
+  const laneCounts = [2, 3, 3, 2, 1, 3, 3, 3, 2, 1, 3, 3, 3, 2, 1];
 
   for (let f = 1; f <= TOTAL_FLOORS; f += 1) {
     const count = laneCounts[f - 1];
@@ -43,18 +40,13 @@ export function generateExpeditionMap(rng) {
       const yFrac = count === 1 ? 0.5 : (i + 0.5) / count;
       const jitter = count === 1 ? 0 : (rng() - 0.5) * 0.08;
       let type = pickRoomType(f, rng);
-      if (f === 6 && i === 1) type = 'elite';
-      if (f === 7 && i === 0) type = 'market';
       if (f === 8 && i === 1) type = 'combat';
+      if (f === 7 && i === 0) type = 'market';
       nodes.push({
-        id: `f${f}-n${i}`,
-        floor: f,
-        lane: i,
+        id: `f${f}-n${i}`, floor: f, lane: i,
         xFrac: (f - 0.5) / TOTAL_FLOORS,
         yFrac: Math.max(0.16, Math.min(0.84, yFrac + jitter)),
-        type,
-        next: [],
-        visited: false,
+        type, next: [], visited: false,
       });
     }
     floors.push(nodes);
@@ -81,10 +73,7 @@ export function generateExpeditionMap(rng) {
   }
 
   const allNodes = {};
-  for (const row of floors) {
-    for (const node of row) allNodes[node.id] = node;
-  }
-
+  for (const row of floors) for (const node of row) allNodes[node.id] = node;
   return { floors, nodes: allNodes, currentNodeId: null, visitedIds: [], currentFloor: 0 };
 }
 
@@ -105,7 +94,11 @@ export function advanceToNode(map, nodeId) {
 }
 
 export function pickEncounterForRoom(roomType, floor) {
-  if (roomType === 'boss') return 'boss';
+  if (roomType === 'boss') {
+    if (floor <= 5) return 'boss1';
+    if (floor <= 10) return 'boss2';
+    return 'boss';
+  }
   if (roomType === 'elite') return 'elite';
   if (floor <= 5) return 'act1';
   if (floor <= 10) return 'act2';

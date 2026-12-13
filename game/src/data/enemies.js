@@ -1,153 +1,68 @@
-// Twelve enemy definitions across 3 Acts plus 2-phase Boss The Unfired Sovereign.
+// Twenty-two enemies across 3 Acts plus 3 Act Bosses and Ascension 0-5 scaling.
 
-export const ENEMY_CATALOG = {
-  'cracked-sentinel': {
-    id: 'cracked-sentinel', name: 'Cracked Sentinel', sprite: 'enemy-sentinel', maxHp: 38, scale: 1.0, tint: null,
-    intents: [
-      { kind: 'attack', damage: 8, label: 'Halberd Cut' },
-      { kind: 'defend', block: 7, label: 'Porcelain Guard' },
-      { kind: 'attack_buff', damage: 6, temper: 2, label: 'Gilded Thrust' },
-    ],
-  },
-  'cinnabar-hound': {
-    id: 'cinnabar-hound', name: 'Cinnabar Kiln-Hound', sprite: 'enemy-hound', maxHp: 34, scale: 0.94, tint: null,
-    intents: [
-      { kind: 'multi_attack', damage: 5, hits: 2, label: 'Twin Fang' },
-      { kind: 'attack_debuff', damage: 7, weak: 1, label: 'Cinder Bite' },
-      { kind: 'attack', damage: 10, label: 'Kiln Pounce' },
-    ],
-  },
-  'kiln-apprentice': {
-    id: 'kiln-apprentice', name: 'Celadon Censer', sprite: 'enemy-censer', maxHp: 36, scale: 0.92, tint: null,
-    intents: [
-      { kind: 'defend_ally', block: 7, label: 'Incense Veiling' },
-      { kind: 'attack', damage: 7, label: 'Scalding Steam' },
-      { kind: 'attack_debuff', damage: 6, weak: 1, label: 'Ash Cloud' },
-    ],
-  },
-  'shard-stalker': {
-    id: 'shard-stalker', name: 'Cobalt Duelist', sprite: 'enemy-sentinel', maxHp: 46, scale: 1.04, tint: 'hue-rotate(-14deg) saturate(1.15)',
-    intents: [
-      { kind: 'attack', damage: 11, label: 'Glazed Lunge' },
-      { kind: 'attack_defend', damage: 8, block: 6, label: 'Vanguard Sweep' },
-      { kind: 'multi_attack', damage: 5, hits: 2, label: 'Double Sever' },
-    ],
-  },
-  'furnace-mastiff': {
-    id: 'furnace-mastiff', name: 'Furnace Mastiff', sprite: 'enemy-hound', maxHp: 50, scale: 1.05, tint: 'saturate(1.22) brightness(0.97)',
-    intents: [
-      { kind: 'attack', damage: 13, label: 'Molten Jaw' },
-      { kind: 'attack_buff', damage: 9, temper: 2, label: 'Stoke the Kiln' },
-      { kind: 'multi_attack', damage: 6, hits: 2, label: 'Searing Maul' },
-    ],
-  },
-  'lacquer-envoy': {
-    id: 'lacquer-envoy', name: 'Lacquer Envoy', sprite: 'enemy-censer', maxHp: 48, scale: 1.0, tint: 'hue-rotate(18deg) saturate(1.12)',
-    intents: [
-      { kind: 'attack_defend', damage: 9, block: 9, label: 'Amber Ward' },
-      { kind: 'defend_buff', block: 10, temper: 2, label: 'Gilded Invocation' },
-      { kind: 'multi_attack', damage: 5, hits: 3, label: 'Ember Chimes' },
-    ],
-  },
-  'jade-guardian': {
-    id: 'jade-guardian', name: 'Jade Pillar Guard', sprite: 'enemy-sentinel', maxHp: 56, scale: 1.08, tint: 'hue-rotate(95deg) saturate(0.95)',
-    intents: [
-      { kind: 'attack_defend', damage: 10, block: 10, label: 'Jade Bastion' },
-      { kind: 'attack', damage: 15, label: 'Pillar Crush' },
-      { kind: 'defend', block: 14, label: 'Stone Glaze' },
-    ],
-  },
-  'kiln-executioner': {
-    id: 'kiln-executioner', name: 'Kiln Executioner', sprite: 'enemy-hound', maxHp: 54, scale: 1.08, tint: 'contrast(1.12) saturate(1.25)',
-    intents: [
-      { kind: 'attack', damage: 16, label: 'Cinder Cleave' },
-      { kind: 'multi_attack', damage: 7, hits: 2, label: 'Fierce Rending' },
-      { kind: 'attack_buff', damage: 11, temper: 3, label: 'Furnace Roar' },
-    ],
-  },
-  'cobalt-warden': {
-    id: 'cobalt-warden', name: 'Cobalt Elite Warden', sprite: 'enemy-sentinel', maxHp: 72, isElite: true, scale: 1.14, tint: 'contrast(1.08) saturate(1.15)',
-    intents: [
-      { kind: 'attack_defend', damage: 12, block: 10, label: 'Royal Bastion' },
-      { kind: 'attack', damage: 16, label: 'Shatter Cleave' },
-      { kind: 'attack_buff', damage: 11, temper: 2, label: 'Imperial Decree' },
-    ],
-  },
-  'imperial-censer': {
-    id: 'imperial-censer', name: 'Gilded High Censer', sprite: 'enemy-censer', maxHp: 68, isElite: true, scale: 1.12, tint: 'saturate(1.2)',
-    intents: [
-      { kind: 'multi_attack', damage: 6, hits: 3, label: 'Triple Chime' },
-      { kind: 'defend_buff', block: 12, temper: 2, label: 'Molten Seal' },
-      { kind: 'attack_debuff', damage: 12, weak: 2, label: 'Gilded Mist' },
-    ],
-  },
-  'ash-archon': {
-    id: 'ash-archon', name: 'Ash Kiln Archon', sprite: 'enemy-hound', maxHp: 76, isElite: true, scale: 1.14, tint: 'hue-rotate(-20deg) contrast(1.12)',
-    intents: [
-      { kind: 'multi_attack', damage: 8, hits: 2, label: 'Inferno Fangs' },
-      { kind: 'attack_buff', damage: 14, temper: 3, label: 'Molten Surge' },
-      { kind: 'attack_debuff', damage: 13, weak: 2, label: 'Smothering Ash' },
-    ],
-  },
-  'unfired-sovereign': {
-    id: 'unfired-sovereign', name: 'The Unfired Sovereign', sprite: 'boss-sovereign', maxHp: 165, isBoss: true, scale: 1.32, tint: null,
-    intents: [
-      { kind: 'attack', damage: 15, label: 'Sovereign Cleave' },
-      { kind: 'attack_defend', damage: 12, block: 14, label: 'Porcelain Mandate' },
-      { kind: 'attack_debuff', damage: 13, weak: 2, label: 'Unfired Blight' },
-    ],
-    phase2Intents: [
-      { kind: 'multi_attack', damage: 8, hits: 3, label: 'Molten Coronation' },
-      { kind: 'attack_buff', damage: 16, temper: 3, label: 'Awakened Kiln' },
-      { kind: 'attack_defend', damage: 14, block: 16, label: 'Gilded Judgment' },
-    ],
-  },
-};
+const atk = (damage, label) => ({ kind: 'attack', damage, label });
+const matk = (damage, hits, label) => ({ kind: 'multi_attack', damage, hits, label });
+const adef = (damage, block, label) => ({ kind: 'attack_defend', damage, block, label });
+const abuf = (damage, temper, label) => ({ kind: 'attack_buff', damage, temper, label });
+const adeb = (damage, weak, label) => ({ kind: 'attack_debuff', damage, weak, label });
+const def = (block, label) => ({ kind: 'defend', block, label });
+const defa = (block, label) => ({ kind: 'defend_ally', block, label });
+const defb = (block, temper, label) => ({ kind: 'defend_buff', block, temper, label });
+const defE = (id, name, sprite, maxHp, scale, tint, intents, opts = {}) => [id, { id, name, sprite, maxHp, scale, tint, intents, ...opts }];
+
+export const ENEMY_CATALOG = Object.fromEntries([
+  defE('cracked-sentinel', 'Cracked Sentinel', 'enemy-sentinel', 38, 1.0, null, [atk(8, 'Halberd Cut'), def(7, 'Porcelain Guard'), abuf(6, 2, 'Gilded Thrust')]),
+  defE('cinnabar-hound', 'Cinnabar Kiln-Hound', 'enemy-hound', 34, 0.94, null, [matk(5, 2, 'Twin Fang'), adeb(7, 1, 'Cinder Bite'), atk(10, 'Kiln Pounce')]),
+  defE('kiln-apprentice', 'Celadon Censer', 'enemy-censer', 36, 0.92, null, [defa(7, 'Incense Veiling'), atk(7, 'Scalding Steam'), adeb(6, 1, 'Ash Cloud')]),
+  defE('porcelain-squire', 'Porcelain Squire', 'enemy-sentinel', 32, 0.92, 'brightness(1.06)', [adef(6, 5, 'Shield Bash'), atk(9, 'Glaze Slash')]),
+  defE('ember-pup', 'Ember Komainu', 'enemy-hound', 30, 0.9, 'hue-rotate(10deg)', [atk(8, 'Snap'), abuf(5, 2, 'Howl')]),
+  defE('shard-stalker', 'Cobalt Duelist', 'enemy-sentinel', 46, 1.04, 'hue-rotate(-14deg) saturate(1.15)', [atk(11, 'Glazed Lunge'), adef(8, 6, 'Vanguard Sweep'), matk(5, 2, 'Double Sever')]),
+  defE('furnace-mastiff', 'Furnace Mastiff', 'enemy-hound', 50, 1.05, 'saturate(1.22) brightness(0.97)', [atk(13, 'Molten Jaw'), abuf(9, 2, 'Stoke the Kiln'), matk(6, 2, 'Searing Maul')]),
+  defE('lacquer-envoy', 'Lacquer Envoy', 'enemy-censer', 48, 1.0, 'hue-rotate(18deg) saturate(1.12)', [adef(9, 9, 'Amber Ward'), defb(10, 2, 'Gilded Invocation'), matk(5, 3, 'Ember Chimes')]),
+  defE('glazed-spearman', 'Glazed Spearman', 'enemy-sentinel', 44, 1.02, 'hue-rotate(30deg)', [matk(6, 2, 'Twin Pike'), atk(13, 'Thrust')]),
+  defE('tea-automaton', 'Brass Automaton', 'enemy-censer', 45, 0.98, 'sepia(0.25)', [defa(9, 'Steam Shield'), adeb(9, 1, 'Scald')]),
+  defE('jade-guardian', 'Jade Pillar Guard', 'enemy-sentinel', 56, 1.08, 'hue-rotate(95deg) saturate(0.95)', [adef(10, 10, 'Jade Bastion'), atk(15, 'Pillar Crush'), def(14, 'Stone Glaze')]),
+  defE('kiln-executioner', 'Kiln Executioner', 'enemy-hound', 54, 1.08, 'contrast(1.12) saturate(1.25)', [atk(16, 'Cinder Cleave'), matk(7, 2, 'Fierce Rending'), abuf(11, 3, 'Furnace Roar')]),
+  defE('gilded-herald', 'Gilded Herald', 'enemy-censer', 52, 1.04, 'saturate(1.3)', [defb(11, 2, 'Hymn of Gold'), matk(6, 3, 'Triple Ring')]),
+  defE('vermilion-beast', 'Vermilion Beast', 'enemy-hound', 58, 1.1, 'saturate(1.35)', [atk(17, 'Molten Pounce'), adeb(11, 2, 'Cinder Roar')]),
+  defE('cobalt-samurai', 'Royal Cobalt Guard', 'enemy-sentinel', 60, 1.1, 'contrast(1.12)', [adef(12, 10, 'Royal Stance'), atk(16, 'Sever')]),
+  defE('kiln-drake', 'Porcelain Drake', 'enemy-hound', 62, 1.1, 'hue-rotate(-10deg)', [matk(8, 2, 'Kiln Breath'), abuf(12, 3, 'Flare')]),
+  defE('cobalt-warden', 'Cobalt Elite Warden', 'enemy-sentinel', 72, 1.14, 'contrast(1.08) saturate(1.15)', [adef(12, 10, 'Royal Bastion'), atk(16, 'Shatter Cleave'), abuf(11, 2, 'Imperial Decree')], { isElite: true }),
+  defE('imperial-censer', 'Gilded High Censer', 'enemy-censer', 68, 1.12, 'saturate(1.2)', [matk(6, 3, 'Triple Chime'), defb(12, 2, 'Molten Seal'), adeb(12, 2, 'Gilded Mist')], { isElite: true }),
+  defE('ash-archon', 'Ash Kiln Archon', 'enemy-hound', 76, 1.14, 'hue-rotate(-20deg) contrast(1.12)', [matk(8, 2, 'Inferno Fangs'), abuf(14, 3, 'Molten Surge'), adeb(13, 2, 'Smothering Ash')], { isElite: true }),
+  defE('kiln-warden-boss', 'Act I Boss: Kiln Warden', 'enemy-sentinel', 96, 1.24, 'contrast(1.12)', [adef(11, 10, 'Kiln Gate'), matk(6, 2, 'Twin Halberd'), abuf(13, 2, 'Stoke')], { isBoss: true }),
+  defE('cobalt-empress-boss', 'Act II Boss: Cobalt Empress', 'enemy-censer', 124, 1.26, 'hue-rotate(-18deg) saturate(1.2)', [matk(7, 3, 'Ceremonial Rings'), defb(14, 2, 'Imperial Glaze'), adeb(14, 2, 'Cobalt Mist')], { isBoss: true }),
+  defE('unfired-sovereign', 'The Unfired Sovereign', 'boss-sovereign', 165, 1.32, null, [atk(15, 'Sovereign Cleave'), adef(12, 14, 'Porcelain Mandate'), adeb(13, 2, 'Unfired Blight')], { isBoss: true, phase2Intents: [matk(8, 3, 'Molten Coronation'), abuf(16, 3, 'Awakened Kiln'), adef(14, 16, 'Gilded Judgment')] }),
+]);
 
 export const ENCOUNTER_POOLS = {
-  act1: [
-    ['cracked-sentinel', 'cinnabar-hound'],
-    ['cinnabar-hound', 'kiln-apprentice'],
-    ['cracked-sentinel', 'kiln-apprentice'],
-  ],
-  act2: [
-    ['shard-stalker', 'cinnabar-hound', 'kiln-apprentice'],
-    ['furnace-mastiff', 'lacquer-envoy'],
-    ['shard-stalker', 'lacquer-envoy'],
-  ],
-  act3: [
-    ['jade-guardian', 'kiln-executioner'],
-    ['jade-guardian', 'lacquer-envoy', 'cinnabar-hound'],
-    ['shard-stalker', 'kiln-executioner'],
-  ],
-  elite: [
-    ['cobalt-warden', 'kiln-apprentice'],
-    ['imperial-censer', 'cinnabar-hound'],
-    ['ash-archon', 'lacquer-envoy'],
-  ],
+  act1: [['cracked-sentinel', 'cinnabar-hound'], ['cinnabar-hound', 'kiln-apprentice'], ['porcelain-squire', 'ember-pup']],
+  act2: [['shard-stalker', 'cinnabar-hound', 'kiln-apprentice'], ['furnace-mastiff', 'lacquer-envoy'], ['glazed-spearman', 'tea-automaton']],
+  act3: [['jade-guardian', 'kiln-executioner'], ['cobalt-samurai', 'gilded-herald'], ['vermilion-beast', 'kiln-drake']],
+  elite: [['cobalt-warden', 'kiln-apprentice'], ['imperial-censer', 'cinnabar-hound'], ['ash-archon', 'lacquer-envoy']],
+  boss1: [['kiln-warden-boss']],
+  boss2: [['cobalt-empress-boss']],
   boss: [['unfired-sovereign']],
 };
 
 export function createEnemyInstance(enemyId, uid, floorScale = 1) {
-  const def = ENEMY_CATALOG[enemyId];
-  if (!def) throw new Error(`Unknown enemy id: ${enemyId}`);
-  const maxHp = Math.round(def.maxHp * floorScale);
+  const defSpec = ENEMY_CATALOG[enemyId];
+  if (!defSpec) throw new Error(`Unknown enemy id: ${enemyId}`);
+  const maxHp = Math.round(defSpec.maxHp * floorScale);
   return {
-    uid, id: enemyId, name: def.name, sprite: def.sprite, scale: def.scale, tint: def.tint,
-    isElite: Boolean(def.isElite), isBoss: Boolean(def.isBoss), phase: 1,
+    uid, id: enemyId, name: defSpec.name, sprite: defSpec.sprite, scale: defSpec.scale, tint: defSpec.tint,
+    isElite: Boolean(defSpec.isElite), isBoss: Boolean(defSpec.isBoss), phase: 1,
     hp: maxHp, maxHp, block: 0, crack: 0, temper: 0, intentIndex: 0, intent: null,
   };
 }
 
-export function selectNextIntent(enemy, turnNumber) {
-  const def = ENEMY_CATALOG[enemy.id];
-  if (enemy.isBoss && enemy.hp <= Math.floor(enemy.maxHp * 0.5)) {
-    enemy.phase = 2;
-  }
-  const table = enemy.phase === 2 && def.phase2Intents ? def.phase2Intents : def.intents;
-  const idx = (turnNumber - 1 + enemy.intentIndex) % table.length;
-  const base = table[idx];
-  const dmg = base.damage ? Math.max(1, base.damage + enemy.temper) : 0;
+export function selectNextIntent(enemy, turnNumber, ascension = 0) {
+  const defSpec = ENEMY_CATALOG[enemy.id];
+  if (enemy.isBoss && enemy.hp <= Math.floor(enemy.maxHp * 0.5)) enemy.phase = 2;
+  const table = enemy.phase === 2 && defSpec.phase2Intents ? defSpec.phase2Intents : defSpec.intents;
+  const base = table[(turnNumber - 1 + enemy.intentIndex) % table.length];
+  const ascBonus = ascension > 0 && base.damage ? Math.floor(ascension * 0.5) : 0;
+  const dmg = base.damage ? Math.max(1, base.damage + enemy.temper + ascBonus) : 0;
   enemy.intent = { ...base, effectiveDamage: dmg };
   return enemy.intent;
 }

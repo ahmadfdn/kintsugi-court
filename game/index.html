@@ -1,189 +1,135 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kintsugi Court — Porcelain &amp; Gold Roguelike Deckbuilder</title>
-  <link rel="stylesheet" href="./styles/court.css" />
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Kintsugi Court — Porcelain &amp; Gold Roguelike Deckbuilder</title>
+<link rel="stylesheet" href="./styles/court.css" />
 </head>
 <body>
-  <div id="app" class="app-shell">
-    <canvas id="stage-canvas" class="stage-canvas" width="1280" height="720" aria-label="Kintsugi Court Combat Arena"></canvas>
-
-    <!-- Persistent Top Bar -->
-    <header id="top-hud" class="top-hud hidden" aria-label="Expedition Status">
-      <div class="hud-left">
-        <div class="brand-crest">
-          <span class="crest-mark" aria-hidden="true">❖</span>
-          <span class="brand-name">Kintsugi Court</span>
-        </div>
-        <div class="hud-stat hp-stat" id="hud-hp" title="Health Points">
-          <span class="stat-icon">♥</span>
-          <span class="stat-value" id="hud-hp-text">76 / 76</span>
-        </div>
-        <div class="hud-stat gold-stat" id="hud-gold" title="Imperial Gold">
-          <span class="stat-icon">◈</span>
-          <span class="stat-value" id="hud-gold-text">95</span>
-        </div>
-        <div class="hud-stat floor-stat" id="hud-floor" title="Kiln Floor">
-          <span class="stat-icon">⛩</span>
-          <span class="stat-value" id="hud-floor-text">Floor 1 / 15</span>
-        </div>
-      </div>
-
-      <div class="hud-center-rack">
-        <div class="hud-potions" id="hud-potions" aria-label="Glaze Phials"></div>
-        <div class="hud-relics" id="hud-relics" aria-label="Collected Relics"></div>
-      </div>
-
-      <div class="hud-actions">
-        <button id="btn-deck" class="hud-btn" type="button" title="Inspect Deck [D]">Deck (<span id="hud-deck-count">10</span>)</button>
-        <button id="btn-map" class="hud-btn" type="button" title="View Expedition Map [M]">Map</button>
-        <button id="btn-mute" class="hud-btn" type="button" title="Toggle Sound">Sound On</button>
-        <button id="btn-help" class="hud-btn" type="button" title="How to Play [?]">?</button>
-      </div>
-    </header>
-
-    <!-- Title Screen -->
-    <section id="screen-title" class="screen screen-title">
-      <div class="title-plaque">
-        <div class="title-seal">PORCELAIN &amp; MOLTEN GOLD</div>
-        <h1 class="title-heading">KINTSUGI COURT</h1>
-        <p class="title-sub">Mend shattered armor with molten gold, stack 5 Crack to trigger golden Shatter bursts, brew Glaze Phials, and ascend 15 chambers across 3 Acts to dethrone The Unfired Sovereign.</p>
-        <div class="title-controls">
-          <button id="btn-start-run" class="btn-primary" type="button">Enter the Kiln</button>
-          <div class="seed-tag" id="title-seed-tag">Expedition Seed #42</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Combat Overlay -->
-    <section id="screen-combat" class="screen screen-combat hidden">
-      <div id="combat-actors-layer" class="combat-actors-layer"></div>
-
-      <div class="combat-tray">
-        <div class="tray-side tray-left">
-          <div class="flow-pill" id="flow-badge">FLOW 0 / 3</div>
-          <div class="energy-orb" id="energy-orb" aria-label="Energy">
-            <span class="energy-num" id="energy-text">3/3</span>
-            <span class="energy-label">GLAZE</span>
-          </div>
-          <button id="btn-draw-pile" class="pile-badge" type="button" title="View Draw Pile">
-            <span class="pile-title">Draw</span>
-            <span class="pile-count" id="draw-count">5</span>
-          </button>
-        </div>
-
-        <div class="hand-fan" id="hand-fan" aria-label="Hand of Cards"></div>
-
-        <div class="tray-side tray-right">
-          <button id="btn-end-turn" class="btn-end-turn" type="button">End Turn <span class="key-hint">[E]</span></button>
-          <button id="btn-discard-pile" class="pile-badge" type="button" title="View Discard Pile">
-            <span class="pile-title">Discard</span>
-            <span class="pile-count" id="discard-count">0</span>
-          </button>
-          <button id="btn-exhaust-pile" class="pile-badge pile-exhaust" type="button" title="View Exhaust Pile">
-            <span class="pile-title">Exhaust</span>
-            <span class="pile-count" id="exhaust-count">0</span>
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <!-- Expedition Map Screen -->
-    <section id="screen-map" class="screen screen-map hidden">
-      <div class="map-frame">
-        <img class="map-bg" src="./assets/map-scroll.webp" alt="" />
-        <div class="map-header">
-          <div>
-            <h2 class="panel-title">Kiln Ascent Map</h2>
-            <p class="panel-sub" id="map-subtitle">Choose a glowing chamber to advance.</p>
-          </div>
-          <div class="map-legend">
-            <span class="legend-item">⚔ Skirmish</span>
-            <span class="legend-item">☠ Elite</span>
-            <span class="legend-item">🔥 Rest</span>
-            <span class="legend-item">⚖ Market</span>
-            <span class="legend-item">✦ Curio</span>
-            <span class="legend-item">👑 Boss</span>
-          </div>
-        </div>
-        <div class="map-acts-bar" id="map-acts-bar"></div>
-        <div class="map-board" id="map-board">
-          <svg id="map-lines" class="map-lines" viewBox="0 0 1160 400" preserveAspectRatio="none"></svg>
-          <div id="map-nodes" class="map-nodes"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Card Draft / Spoils Screen -->
-    <section id="screen-reward" class="screen screen-modal-stage hidden">
-      <div class="lacquer-panel reward-panel">
-        <h2 class="panel-title">Spoils of the Kiln</h2>
-        <div class="reward-summary" id="reward-summary"></div>
-        <div class="draft-cards-row" id="draft-cards-row"></div>
-        <div class="panel-footer">
-          <button id="btn-skip-reward" class="btn-secondary" type="button">Continue to Map</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- Rest Kiln Screen -->
-    <section id="screen-rest" class="screen screen-modal-stage hidden">
-      <div class="lacquer-panel rest-panel">
-        <h2 class="panel-title">Hearth of the Rest Kiln</h2>
-        <p class="panel-sub">Restore cracked porcelain or refire one card in molten gold.</p>
-        <div class="rest-choices" id="rest-choices"></div>
-        <div class="upgrade-picker hidden" id="upgrade-picker">
-          <h3 class="sub-title">Select a Card to Gild-Forge (+)</h3>
-          <div class="picker-grid" id="upgrade-grid"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Artisan Market Screen -->
-    <section id="screen-market" class="screen screen-modal-stage hidden">
-      <div class="lacquer-panel market-panel">
-        <div class="market-head">
-          <div>
-            <h2 class="panel-title">Artisan Porcelain Market</h2>
-            <p class="panel-sub">Spend Imperial Gold on crafted cards, relics, or deck purging.</p>
-          </div>
-          <div class="market-gold-pill" id="market-gold-pill">◈ 95 Gold</div>
-        </div>
-        <div class="market-shelves" id="market-shelves"></div>
-        <div class="panel-footer">
-          <button id="btn-leave-market" class="btn-primary" type="button">Return to Map</button>
-        </div>
-      </div>
-    </section>
-
-    <!-- Curio Shrine Screen -->
-    <section id="screen-event" class="screen screen-modal-stage hidden">
-      <div class="lacquer-panel event-panel">
-        <h2 class="panel-title" id="event-title">Curio Shrine</h2>
-        <p class="event-body" id="event-body"></p>
-        <div class="event-choices" id="event-choices"></div>
-      </div>
-    </section>
-
-    <!-- Victory / Defeat Summary Screen -->
-    <section id="screen-end" class="screen screen-modal-stage hidden">
-      <div class="lacquer-panel end-panel" id="end-panel"></div>
-    </section>
-
-    <!-- Deck / Pile / Help Modal -->
-    <div id="overlay-modal" class="overlay-modal hidden" role="dialog" aria-modal="true">
-      <div class="overlay-card">
-        <div class="overlay-head">
-          <h2 class="panel-title" id="overlay-title">Deck</h2>
-          <button id="btn-close-overlay" class="btn-secondary" type="button">Close [Esc]</button>
-        </div>
-        <div class="overlay-body" id="overlay-body"></div>
-      </div>
-    </div>
-  </div>
-
-  <script type="module" src="./src/main.js"></script>
+<div id="app" class="app-shell">
+<canvas id="stage-canvas" class="stage-canvas" width="1280" height="720" aria-label="Kintsugi Court Combat Arena"></canvas>
+<header id="top-hud" class="top-hud hidden" aria-label="Expedition Status">
+<div class="hud-left">
+<div class="brand-crest"><span class="crest-mark" aria-hidden="true">❖</span><span class="brand-name">Kintsugi Court</span></div>
+<div class="hud-stat hero-chip" id="hud-hero-tag">Sora · Asc 0</div>
+<div class="hud-stat hp-stat" id="hud-hp" title="Health Points"><span class="stat-icon">♥</span><span id="hud-hp-text">76 / 76</span></div>
+<div class="hud-stat gold-stat" id="hud-gold" title="Imperial Gold"><span class="stat-icon">◈</span><span id="hud-gold-text">95</span></div>
+<div class="hud-stat floor-stat" id="hud-floor" title="Kiln Floor"><span class="stat-icon">⛩</span><span id="hud-floor-text">F1 / 15</span></div>
+</div>
+<div class="hud-center-rack">
+<div class="hud-potions" id="hud-potions" aria-label="Glaze Phials"></div>
+<div class="hud-relics" id="hud-relics" aria-label="Collected Relics"></div>
+</div>
+<div class="hud-actions">
+<button id="btn-deck" class="hud-btn" type="button" title="Inspect Deck [D]">Deck (<span id="hud-deck-count">10</span>)</button>
+<button id="btn-map" class="hud-btn" type="button" title="View Expedition Map">Map</button>
+<button id="btn-mute" class="hud-btn" type="button" title="Toggle Sound">Sound On</button>
+<button id="btn-help" class="hud-btn" type="button" title="How to Play [?]">?</button>
+</div>
+</header>
+<section id="screen-title" class="screen screen-title">
+<div class="title-plaque">
+<div class="title-seal">PORCELAIN &amp; MOLTEN GOLD</div>
+<h1 class="title-heading">KINTSUGI COURT</h1>
+<p class="title-sub">Stack 5 Crack to trigger golden Shatter bursts, mend with Gild, brew Glaze Phials, and conquer 3 Acts across 15 kiln chambers.</p>
+<div id="hero-selector" class="hero-selector"></div>
+<div class="asc-row">
+<button id="btn-asc-dec" class="hud-btn" type="button">−</button>
+<span id="asc-label" class="asc-label">Ascension 0</span>
+<button id="btn-asc-inc" class="hud-btn" type="button">+</button>
+</div>
+<div class="title-controls">
+<div class="title-btn-row">
+<button id="btn-start-run" class="btn-primary" type="button">Enter the Kiln</button>
+<button id="btn-resume-run" class="btn-secondary hidden" type="button">Resume Saved Run</button>
+</div>
+<div class="seed-tag" id="title-seed-tag">Expedition Seed #42</div>
+</div>
+</div>
+</section>
+<section id="screen-combat" class="screen screen-combat hidden">
+<div id="combat-ticker" class="combat-ticker">Turn 1 · Flow 0/3 · Surge 0%</div>
+<div id="combat-actors-layer" class="combat-actors-layer"></div>
+<div class="combat-tray">
+<div class="tray-side tray-left">
+<button id="btn-kiln-surge" class="surge-btn" type="button" title="Unleash at 100%: +1 Energy, +2 Crack ALL, +6 Block">SURGE 0%</button>
+<div class="energy-orb" id="energy-orb" aria-label="Energy"><span class="energy-num" id="energy-text">3/3</span><span class="energy-label">GLAZE</span></div>
+<button id="btn-draw-pile" class="pile-badge" type="button"><span>Draw</span><span class="pile-count" id="draw-count">5</span></button>
+</div>
+<div class="hand-fan" id="hand-fan" aria-label="Hand of Cards"></div>
+<div class="tray-side tray-right">
+<button id="btn-end-turn" class="btn-end-turn" type="button">End Turn <span class="key-hint">[E]</span></button>
+<button id="btn-discard-pile" class="pile-badge" type="button"><span>Discard</span><span class="pile-count" id="discard-count">0</span></button>
+<button id="btn-exhaust-pile" class="pile-badge pile-exhaust" type="button"><span>Exhaust</span><span class="pile-count" id="exhaust-count">0</span></button>
+</div>
+</div>
+</section>
+<section id="screen-map" class="screen screen-map hidden">
+<div class="map-frame">
+<img class="map-bg" src="./assets/map-scroll.webp" alt="" />
+<div class="map-header">
+<div><h2 class="panel-title">Kiln Ascent Map</h2><p class="panel-sub" id="map-subtitle">Choose a glowing chamber to advance.</p></div>
+<div class="map-legend">
+<span class="legend-item">⚔ Skirmish</span><span class="legend-item">☠ Elite</span><span class="legend-item">🔥 Rest</span><span class="legend-item">⚖ Market</span><span class="legend-item">✦ Curio</span><span class="legend-item">👑 Boss</span>
+</div>
+</div>
+<div class="map-acts-bar" id="map-acts-bar"></div>
+<div class="map-board" id="map-board">
+<svg id="map-lines" class="map-lines" viewBox="0 0 1160 400" preserveAspectRatio="none"></svg>
+<div id="map-nodes" class="map-nodes"></div>
+</div>
+</div>
+</section>
+<section id="screen-reward" class="screen screen-modal-stage hidden">
+<div class="lacquer-panel reward-panel">
+<h2 class="panel-title">Spoils of the Kiln</h2>
+<div class="reward-summary" id="reward-summary"></div>
+<div class="draft-cards-row" id="draft-cards-row"></div>
+<div class="panel-footer"><button id="btn-skip-reward" class="btn-secondary" type="button">Continue to Map</button></div>
+</div>
+</section>
+<section id="screen-rest" class="screen screen-modal-stage hidden">
+<div class="lacquer-panel rest-panel">
+<h2 class="panel-title">Hearth of the Rest Kiln</h2>
+<p class="panel-sub">Restore cracked porcelain or refire one card in molten gold.</p>
+<div class="rest-choices" id="rest-choices"></div>
+<div class="upgrade-picker hidden" id="upgrade-picker">
+<h3 class="sub-title">Select a Card to Gild-Forge (+)</h3>
+<div class="picker-grid" id="upgrade-grid"></div>
+</div>
+</div>
+</section>
+<section id="screen-market" class="screen screen-modal-stage hidden">
+<div class="lacquer-panel market-panel">
+<div class="market-head">
+<div><h2 class="panel-title">Artisan Porcelain Market</h2><p class="panel-sub">Spend Imperial Gold on cards, relics, or purging.</p></div>
+<div class="market-gold-pill" id="market-gold-pill">◈ 95 Gold</div>
+</div>
+<div class="market-shelves" id="market-shelves"></div>
+<div class="panel-footer"><button id="btn-leave-market" class="btn-primary" type="button">Return to Map</button></div>
+</div>
+</section>
+<section id="screen-event" class="screen screen-modal-stage hidden">
+<div class="lacquer-panel event-panel">
+<h2 class="panel-title" id="event-title">Curio Shrine</h2>
+<p class="event-body" id="event-body"></p>
+<div class="event-choices" id="event-choices"></div>
+</div>
+</section>
+<section id="screen-end" class="screen screen-modal-stage hidden">
+<div class="lacquer-panel end-panel" id="end-panel"></div>
+</section>
+<div id="overlay-modal" class="overlay-modal hidden" role="dialog" aria-modal="true">
+<div class="overlay-card">
+<div class="overlay-head">
+<h2 class="panel-title" id="overlay-title">Deck</h2>
+<button id="btn-close-overlay" class="btn-secondary" type="button">Close [Esc]</button>
+</div>
+<div class="overlay-body" id="overlay-body"></div>
+</div>
+</div>
+</div>
+<script type="module" src="./src/main.js"></script>
 </body>
 </html>

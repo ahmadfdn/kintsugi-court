@@ -1,6 +1,7 @@
-// Single source of truth for expedition state, deck, relics, Glaze Phials, and verified score.
+// Single source of truth for expedition state, 3 heroes, Ascension 0-5, relics, potions, and score.
 
-import { createCardInstance, STARTER_DECK_IDS } from '../data/cards.js';
+import { createCardInstance } from '../data/cards.js';
+import { getHeroById } from '../data/heroes.js';
 import { POTION_CATALOG } from '../data/potions.js';
 import { RELIC_CATALOG } from '../data/relics.js';
 import { generateExpeditionMap, TOTAL_FLOORS } from '../map/generator.js';
@@ -8,26 +9,30 @@ import { createSeededRng } from './rng.js';
 
 export const MAX_POTIONS = 3;
 
-export function createRunState(seed = 42) {
+export function createRunState(seed = 42, heroId = 'mender', ascension = 0) {
   const rng = createSeededRng(seed);
+  const hero = getHeroById(heroId);
   let uidSeq = 1;
   const nextUid = () => `c-${uidSeq++}`;
 
-  const deck = STARTER_DECK_IDS.map((cardId) => createCardInstance(cardId, nextUid(), false));
+  const deck = hero.starterDeck.map((cardId) => createCardInstance(cardId, nextUid(), false));
   const map = generateExpeditionMap(rng);
+  const cleanAsc = Math.max(0, Math.min(5, Number(ascension) || 0));
 
   return {
     seed,
+    heroId: hero.id,
+    ascension: cleanAsc,
     rng,
     nextUid,
     screen: 'title',
-    hp: 76,
-    maxHp: 76,
+    hp: hero.maxHp,
+    maxHp: hero.maxHp,
     gold: 95,
     floor: 0,
     totalFloors: TOTAL_FLOORS,
     deck,
-    relics: ['kiln-seal'],
+    relics: [hero.starterRelic],
     potions: ['molten-tonic', 'fracture-vial', null],
     map,
     combat: null,
@@ -41,6 +46,7 @@ export function createRunState(seed = 42) {
       bossesSlain: 0,
       cardsPlayed: 0,
       shattersTriggered: 0,
+      surgesTriggered: 0,
       potionsUsed: 0,
       totalDamageDealt: 0,
       totalBlockGained: 0,
@@ -48,6 +54,15 @@ export function createRunState(seed = 42) {
       turnsTaken: 0,
       victorious: false,
     },
+  };
+}
+
+export function hydrateRunState(snapshot) {
+  const base = createRunState(snapshot.seed, snapshot.heroId, snapshot.ascension);
+  return {
+    ...base,
+    ...snapshot,
+    rng: createSeededRng((snapshot.seed || 42) + (snapshot.floor || 0) * 17),
   };
 }
 
@@ -109,10 +124,12 @@ export function computeRunScore(runState) {
     runState.floor * 35 +
     s.enemiesDefeated * 25 +
     s.elitesSlain * 60 +
-    s.bossesSlain * 240 +
+    s.bossesSlain * 180 +
     s.shattersTriggered * 18 +
+    (s.surgesTriggered || 0) * 20 +
     upgradedCount * 15 +
     runState.relics.length * 30 +
+    runState.ascension * (s.victorious ? 45 : 15) +
     (s.victorious ? 220 + runState.hp * 2 : 0)
   );
 }
